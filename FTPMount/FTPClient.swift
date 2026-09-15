@@ -1,0 +1,203 @@
+import Foundation
+
+struct FTPEntry: Equatable {
+    enum Kind { case file, directory, link }
+    let name: String
+    let kind: Kind
+    let size: UInt64
+    let modified: Date?
+}
+
+enum FTPClientError: LocalizedError {
+    case invalidHost
+    case unsafePath
+    case malformedListing(String)
+
+    var errorDescription: String? {
+        switch self {
+        case .invalidHost: "Enter a valid server hostname."
+        case .unsafePath: "The server returned an unsafe file path."
+        case .malformedListing(let line): "Could not understand the server listing: \(line)"
+        }
+    }
+}
+
+struct FTPClient {
+    let connection: FTPConnection
+    let password: String
+    private let runner = ProcessRunner()
+
+    func test() async throws {
+        guard !connection.host.isEmpty, !connection.host.contains(where: { $0.isWhitespace || "/?#@".contains($0) }) else {
+            throw FTPClientError.invalidHost
+        }
+        _ = try await list(path: connection.normalizedRemotePath)
+    }
+
+    func list(path: String) async throws -> [FTPEntry] {
+        do {
+            let result = try await request(["--request", "MLSD", url(for: path, directory: true)])
+            let parsed = parseMLSD(result.stdoutString)
+            if !parsed.isEmpty { return parsed }
+        } catch {
+            // Many older FTP servers do not implement MLSD. LIST is the compatibility path.
+        }
+        let result = try await request([url(for: path, directory: true)])
+        return try parseLIST(result.stdoutString)
+    }
+
+    func download(remotePath: String, to localURL: URL) async throws {
+        let partial = localURL.appendingPathExtension("ftpmount-partial")
+        try FileManager.default.createDirectory(at: localURL.deletingLastPathComponent(), withIntermediateDirectories: true)
+        _ = try await request(["--output", partial.path, url(for: remotePath, directory: false)])
+        if FileManager.default.fileExists(atPath: localURL.path) {
+            _ = try FileManager.default.replaceItemAt(localURL, withItemAt: partial)
+        } else {
+            try FileManager.default.moveItem(at: partial, to: localURL)
+        }
+    }
+
+    func upload(localURL: URL, remotePath: String) async throws {
+        _ = try await request(["--ftp-create-dirs", "--upload-file", localURL.path,
+                               url(for: remotePath, directory: false)])
+    }
+
+    func createDirectory(path: String) async throws {
+        _ = try await quote("MKD \(quotePath(path))")
+    }
+
+    func removeFile(path: String) async throws {
+        _ = try await quote("DELE \(quotePath(path))")
+    }
+
+    func removeDirectory(path: String) async throws {
+        _ = try await quote("RMD \(quotePath(path))")
+    }
+
+    func rename(from: String, to: String) async throws {
+        _ = try await request(["--quote", "RNFR \(quotePath(from))", "--quote", "RNTO \(quotePath(to))",
+                               url(for: connection.normalizedRemotePath, directory: true)])
+    }
+
+    private func quote(_ command: String) async throws -> ProcessResult {
+        try await request(["--quote", command, url(for: connection.normalizedRemotePath, directory: true)])
+    }
+
+    private func request(_ operationArguments: [String]) async throws -> ProcessResult {
+        let arguments = [
+            "--silent", "--show-error", "--fail",
+            "--connect-timeout", String(connection.effectiveConnectionTimeout),
+            "--max-time", String(connection.effectiveTransferTimeout),
+            "--ftp-method", "singlecwd", "--config", "-"
+        ] + securityArguments + operationArguments
+        return try await runner.checked("/usr/bin/curl", arguments: arguments,
+                                        stdin: Data(credentialsConfig.utf8),
+                                        timeoutSeconds: connection.effectiveTransferTimeout + 2)
+    }
+
+    private var securityArguments: [String] {
+        var args: [String] = []
+        if connection.security == .explicitTLS { args.append("--ssl-reqd") }
+        if !connection.verifyTLS { args.append("--insecure") }
+        return args
+    }
+
+    private var credentialsConfig: String {
+        "user = \"\(escapeConfig(connection.username + ":" + password))\"\n"
+    }
+
+    private func escapeConfig(_ value: String) -> String {
+        value.replacingOccurrences(of: "\\", with: "\\\\")
+            .replacingOccurrences(of: "\"", with: "\\\"")
+            .replacingOccurrences(of: "\r", with: "")
+            .replacingOccurrences(of: "\n", with: "")
+    }
+
+    private func url(for path: String, directory: Bool) -> String {
+        guard !connection.host.isEmpty else { return "invalid://" }
+        let scheme = connection.security == .implicitTLS ? "ftps" : "ftp"
+        let normalized = normalizedPath(path)
+        let pathSegmentCharacters = CharacterSet.alphanumerics.union(CharacterSet(charactersIn: "-._~!$&'()*+,;=:@"))
+        let encoded = normalized.split(separator: "/", omittingEmptySubsequences: true)
+            .map { String($0).addingPercentEncoding(withAllowedCharacters: pathSegmentCharacters) ?? String($0) }
+            .joined(separator: "/")
+        let suffix = directory && !encoded.isEmpty ? "/" : ""
+        let host = connection.host.contains(":") && !connection.host.hasPrefix("[") ? "[\(connection.host)]" : connection.host
+        return "\(scheme)://\(host):\(connection.port)/\(encoded)\(suffix)"
+    }
+
+    private func normalizedPath(_ value: String) -> String {
+        var components: [String] = []
+        for component in value.split(separator: "/") {
+            if component == "." || component.isEmpty { continue }
+            if component == ".." { _ = components.popLast() } else { components.append(String(component)) }
+        }
+        return "/" + components.joined(separator: "/")
+    }
+
+    private func quotePath(_ path: String) -> String {
+        // CR/LF would inject another FTP command. Other spaces are valid in FTP paths.
+        normalizedPath(path).replacingOccurrences(of: "\r", with: "")
+            .replacingOccurrences(of: "\n", with: "")
+    }
+
+    func parseMLSD(_ listing: String) -> [FTPEntry] {
+        listing.split(whereSeparator: \Character.isNewline).compactMap { raw in
+            let line = String(raw).trimmingCharacters(in: .whitespacesAndNewlines)
+            guard let split = line.firstIndex(of: " ") else { return nil }
+            let factsPart = line[..<split]
+            let name = String(line[line.index(after: split)...]).trimmingCharacters(in: .whitespaces)
+            guard name != ".", name != "..", isSafeName(name) else { return nil }
+            var facts: [String: String] = [:]
+            for fact in factsPart.split(separator: ";") {
+                let pair = fact.split(separator: "=", maxSplits: 1).map(String.init)
+                if pair.count == 2 { facts[pair[0].lowercased()] = pair[1] }
+            }
+            let type = facts["type"]?.lowercased() ?? "file"
+            if type == "cdir" || type == "pdir" { return nil }
+            let kind: FTPEntry.Kind = type.hasPrefix("dir") ? .directory : (type.contains("slink") ? .link : .file)
+            return FTPEntry(name: name, kind: kind, size: UInt64(facts["size"] ?? "") ?? 0,
+                            modified: Self.mlsdDate(facts["modify"]))
+        }
+    }
+
+    func parseLIST(_ listing: String) throws -> [FTPEntry] {
+        var entries: [FTPEntry] = []
+        for raw in listing.split(whereSeparator: \Character.isNewline) {
+            let line = String(raw).trimmingCharacters(in: .whitespacesAndNewlines)
+            if line.isEmpty || line.lowercased().hasPrefix("total ") { continue }
+            let fields = line.split(omittingEmptySubsequences: true, whereSeparator: \Character.isWhitespace)
+            if fields.count >= 9, let marker = fields.first?.first, "-dl".contains(marker) {
+                let name = fields[8...].joined(separator: " ").components(separatedBy: " -> ").first ?? ""
+                guard isSafeName(name) else { continue }
+                let kind: FTPEntry.Kind = marker == "d" ? .directory : (marker == "l" ? .link : .file)
+                entries.append(FTPEntry(name: name, kind: kind, size: UInt64(fields[4]) ?? 0, modified: nil))
+                continue
+            }
+            // Microsoft/IIS format: 09-15-26  11:42AM       <DIR> name
+            if fields.count >= 4, fields[0].contains("-"), fields[1].uppercased().hasSuffix("M") {
+                let isDirectory = fields[2].uppercased() == "<DIR>"
+                let name = fields[3...].joined(separator: " ")
+                guard isSafeName(name) else { continue }
+                entries.append(FTPEntry(name: name, kind: isDirectory ? .directory : .file,
+                                        size: isDirectory ? 0 : UInt64(fields[2]) ?? 0, modified: nil))
+                continue
+            }
+            throw FTPClientError.malformedListing(line)
+        }
+        return entries
+    }
+
+    private func isSafeName(_ name: String) -> Bool {
+        !name.isEmpty && name != "." && name != ".." && !name.contains("/") && !name.contains("\0")
+    }
+
+    private static func mlsdDate(_ value: String?) -> Date? {
+        guard let value else { return nil }
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.timeZone = TimeZone(secondsFromGMT: 0)
+        formatter.dateFormat = value.contains(".") ? "yyyyMMddHHmmss.SSS" : "yyyyMMddHHmmss"
+        return formatter.date(from: value)
+    }
+}
