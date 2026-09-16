@@ -1,7 +1,7 @@
 import Foundation
 
-struct FTPEntry: Equatable {
-    enum Kind { case file, directory, link }
+struct FTPEntry: Equatable, Sendable {
+    enum Kind: Sendable { case file, directory, link }
     let name: String
     let kind: Kind
     let size: UInt64
@@ -39,6 +39,8 @@ struct FTPClient {
             let result = try await request(["--request", "MLSD", url(for: path, directory: true)])
             let parsed = parseMLSD(result.stdoutString)
             if !parsed.isEmpty { return parsed }
+        } catch is CancellationError {
+            throw CancellationError()
         } catch {
             // Many older FTP servers do not implement MLSD. LIST is the compatibility path.
         }
@@ -48,8 +50,10 @@ struct FTPClient {
 
     func download(remotePath: String, to localURL: URL) async throws {
         let partial = localURL.appendingPathExtension("ftpmount-partial")
+        defer { try? FileManager.default.removeItem(at: partial) }
         try FileManager.default.createDirectory(at: localURL.deletingLastPathComponent(), withIntermediateDirectories: true)
         _ = try await request(["--output", partial.path, url(for: remotePath, directory: false)])
+        try Task.checkCancellation()
         if FileManager.default.fileExists(atPath: localURL.path) {
             _ = try FileManager.default.replaceItemAt(localURL, withItemAt: partial)
         } else {
@@ -85,14 +89,28 @@ struct FTPClient {
 
     private func request(_ operationArguments: [String]) async throws -> ProcessResult {
         let arguments = [
-            "--silent", "--show-error", "--fail",
+            "--silent", "--show-error", "--fail", "--verbose",
             "--connect-timeout", String(connection.effectiveConnectionTimeout),
             "--max-time", String(connection.effectiveTransferTimeout),
             "--ftp-method", "singlecwd", "--config", "-"
         ] + securityArguments + operationArguments
-        return try await runner.checked("/usr/bin/curl", arguments: arguments,
+        let transcript = FTPCommandTranscript(connectionID: connection.id, password: password)
+        let result = try await runner.run("/usr/bin/curl", arguments: arguments,
                                         stdin: Data(credentialsConfig.utf8),
-                                        timeoutSeconds: connection.effectiveTransferTimeout + 2)
+                                        timeoutSeconds: connection.effectiveTransferTimeout + 2,
+                                        onStderr: { transcript.receive($0) })
+        if result.timedOut {
+            throw ProcessRunnerError.timedOut(seconds: connection.effectiveTransferTimeout + 2)
+        }
+        guard result.status == 0 else {
+            // Verbose protocol lines include credentials; only expose curl's own diagnostic.
+            let diagnostic = result.stderrString.components(separatedBy: .newlines)
+                .filter { $0.hasPrefix("curl:") }.joined(separator: "\n")
+            let message = password.isEmpty ? diagnostic : diagnostic.replacingOccurrences(of: password, with: "[REDACTED]")
+            throw ProcessRunnerError.nonZeroExit(executable: "/usr/bin/curl", status: result.status,
+                                                 message: message.isEmpty ? "FTP request failed" : message)
+        }
+        return result
     }
 
     private var securityArguments: [String] {
@@ -142,7 +160,10 @@ struct FTPClient {
     }
 
     func parseMLSD(_ listing: String) -> [FTPEntry] {
-        listing.split(whereSeparator: \Character.isNewline).compactMap { raw in
+        // Construct formatters per listing, not per file (large folders contain tens of thousands).
+        let seconds = Self.mlsdFormatter("yyyyMMddHHmmss")
+        let fractional = Self.mlsdFormatter("yyyyMMddHHmmss.SSS")
+        return listing.split(whereSeparator: \Character.isNewline).compactMap { raw in
             let line = String(raw).trimmingCharacters(in: .whitespacesAndNewlines)
             guard let split = line.firstIndex(of: " ") else { return nil }
             let factsPart = line[..<split]
@@ -157,7 +178,7 @@ struct FTPClient {
             if type == "cdir" || type == "pdir" { return nil }
             let kind: FTPEntry.Kind = type.hasPrefix("dir") ? .directory : (type.contains("slink") ? .link : .file)
             return FTPEntry(name: name, kind: kind, size: UInt64(facts["size"] ?? "") ?? 0,
-                            modified: Self.mlsdDate(facts["modify"]))
+                            modified: facts["modify"].flatMap { ($0.contains(".") ? fractional : seconds).date(from: $0) })
         }
     }
 
@@ -192,12 +213,11 @@ struct FTPClient {
         !name.isEmpty && name != "." && name != ".." && !name.contains("/") && !name.contains("\0")
     }
 
-    private static func mlsdDate(_ value: String?) -> Date? {
-        guard let value else { return nil }
+    private static func mlsdFormatter(_ format: String) -> DateFormatter {
         let formatter = DateFormatter()
         formatter.locale = Locale(identifier: "en_US_POSIX")
         formatter.timeZone = TimeZone(secondsFromGMT: 0)
-        formatter.dateFormat = value.contains(".") ? "yyyyMMddHHmmss.SSS" : "yyyyMMddHHmmss"
-        return formatter.date(from: value)
+        formatter.dateFormat = format
+        return formatter
     }
 }

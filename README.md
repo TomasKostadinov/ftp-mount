@@ -11,6 +11,8 @@ FTP Mount is a native macOS app that presents FTP, FTPS, and SFTP servers as dis
 - Upload local changes within about two seconds and periodically refresh changes made by other clients.
 - Retry transient upload, delete, move, create-folder, and download failures three times after the initial attempt, with backoff.
 - Show persistent per-server Transfers and Log views, including successful and failed files plus attempt-level errors.
+- Send native macOS notifications when a transfer finally fails or succeeds after an automatic retry.
+- Cancel a pending mount with **Cancel Mount** or Escape, without waiting for the connection timeout. Any attached disk is detached before the server returns to "Not mounted".
 - Test every connection before saving, with configurable connection/transfer timeouts and actionable error messages.
 - Import FTP, FTPS, and SFTP servers from FileZilla `sitemanager.xml` files.
 - Mount read-only connections and optionally mount connections when the app opens.
@@ -18,8 +20,9 @@ FTP Mount is a native macOS app that presents FTP, FTPS, and SFTP servers as dis
 
 ## Requirements
 
-- macOS 14 or newer.
-- Xcode 16 or newer.
+- Apple Silicon (arm64) and macOS 27 or newer. Intel and older macOS releases are unsupported.
+- Xcode with the macOS 27 SDK recommended. The installed Xcode 26.6/macOS 26.5 SDK can compile the app but warns about the newer deployment target.
+- Docker Desktop for the local development server and integration suite.
 
 ## Build and run
 
@@ -27,11 +30,26 @@ FTP Mount is a native macOS app that presents FTP, FTPS, and SFTP servers as dis
 2. Build and run the **FTPMount** scheme. A paid Apple Developer account is not required for a local build.
 3. In FTP Mount, add a server. **Test & Save** verifies it before storing the connection, then **Mount** attaches its disk.
 
-For a CI-style unsigned compile check:
+For an optimized, locally signed Release build:
 
 ```sh
 ./scripts/build.sh
+./scripts/test-platform.sh
 ```
+
+## Local development server
+
+The repository includes a disposable Alpine-based server that exposes FTP, explicit FTPS, implicit FTPS, and SFTP from one shared test filesystem. Start it with:
+
+```sh
+scripts/dev-server.sh up
+```
+
+Use the local-only credentials `ftpuser` / `ftppass`. Run `scripts/dev-server.sh down` when finished. See [TESTING.md](TESTING.md) for endpoints, the coverage matrix, and the unit/integration commands.
+
+All behavior changes follow the red-green-refactor workflow documented in [AGENTS.md](AGENTS.md).
+
+`scripts/test-all.sh` runs the build, platform checks, unit tests, protocol/mount integration, and the large-file/tree stress suite. Run `scripts/test-unit.sh` for a short feedback cycle.
 
 ## Architecture
 
@@ -41,7 +59,8 @@ This split is deliberate: FTP and SFTP do not directly provide all macOS filesys
 
 ## Important behavior
 
-- The first mount downloads the complete selected remote tree. Large servers therefore take time and require enough local disk space. The sparse image has a 1 TB logical ceiling but consumes physical space only as files are added.
+- The first mount downloads the complete selected remote tree. Indexing uses up to six concurrent directory listings, followed by four download workers. SFTP reuses an authenticated SSH transport and downloads up to 32 files per helper session, with per-file history. Large servers still require network time and enough local disk space; this is a complete local cache, not on-demand file streaming. The sparse image has a 1 TB logical ceiling but consumes physical space only as files are added.
+- Indexing displays folder/item counts; progress and transfer history updates are coalesced to keep the UI responsive. Unchanged cached files are reused on subsequent mounts.
 - Local writes are uploaded after a file's size or modification time changes. Remote changes are checked at the configured interval.
 - If the same file changes locally and remotely between refreshes, the most recently reconciled side wins. This first version does not create conflict copies.
 - FTP servers vary in directory-listing and timestamp support. MLSD is preferred; Unix `LIST` and IIS/DOS listings are supported as fallbacks. SFTP servers need an OpenSSH-compatible Unix-style directory listing.

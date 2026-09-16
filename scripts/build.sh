@@ -7,6 +7,7 @@ cd "$project_root"
 xcodebuild \
   -project FTPMount.xcodeproj \
   -scheme FTPMount \
-  -configuration Debug \
+  -configuration "${1:-Release}" \
+  -destination 'generic/platform=macOS' \
   -derivedDataPath .context/DerivedData \
   build

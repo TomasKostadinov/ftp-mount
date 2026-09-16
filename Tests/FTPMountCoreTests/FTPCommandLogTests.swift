@@ -1,0 +1,46 @@
+import Foundation
+import XCTest
+@testable import FTPMountCore
+
+final class FTPCommandLogTests: XCTestCase {
+    func testPairsChunkedCommandsWithMultilineAndTransferReplies() {
+        let store = FTPCommandLogStore()
+        let connection = UUID()
+        let transcript = FTPCommandTranscript(connectionID: connection, password: "secret", store: store)
+        transcript.receive(Data("< 220 Welcome\r\n> US".utf8))
+        transcript.receive(Data("ER demo\r\n< 331 Password required\r\n> PASS secret\r\n< 230 Welcome secret\r\n> RETR file.txt\r\n< 150 Opening\r\n* diagnostic\r\n< 226-Transfer complete\r\n< details\r\n< 226 Done\r\n".utf8))
+        let records = store.records(for: connection).reversed().map { $0 }
+        XCTAssertEqual(records.map(\.command), ["USER demo", "PASS [REDACTED]", "RETR file.txt"])
+        XCTAssertEqual(records[0].response, "331 Password required")
+        XCTAssertEqual(records[1].response, "230 Welcome [REDACTED]")
+        XCTAssertEqual(records[2].response, "150 Opening\n226-Transfer complete\ndetails\n226 Done")
+        XCTAssertEqual(store.records(for: connection, filter: "DONE").count, 1)
+        XCTAssertEqual(store.records(for: connection, filter: "retr").count, 1)
+        XCTAssertTrue(store.records(for: UUID()).isEmpty)
+    }
+
+    func testConcurrentSessionsDoNotMixRepliesAndClearIsScoped() {
+        let store = FTPCommandLogStore()
+        let connection = UUID()
+        let first = FTPCommandTranscript(connectionID: connection, password: "", store: store)
+        let second = FTPCommandTranscript(connectionID: connection, password: "", store: store)
+        first.receive(Data("> MLSD\r\n".utf8))
+        second.receive(Data("> LIST\r\n< 550 Denied\r\n".utf8))
+        first.receive(Data("< 226 Complete\r\n".utf8))
+        XCTAssertEqual(store.records(for: connection).map(\.response), ["550 Denied", "226 Complete"])
+        store.clear(connectionID: UUID())
+        XCTAssertEqual(store.records(for: connection).count, 2)
+        store.clear(connectionID: connection)
+        first.receive(Data("< 221 Bye\r\n".utf8))
+        XCTAssertTrue(store.records(for: connection).isEmpty)
+    }
+
+    func testRunnerStreamsStderrEvenForFailedProcess() async throws {
+        let store = FTPCommandLogStore()
+        let connection = UUID()
+        let transcript = FTPCommandTranscript(connectionID: connection, password: "", store: store)
+        let result = try await ProcessRunner().run("/bin/sh", arguments: ["-c", "printf '> DELE file\\r\\n< 550 Denied\\r\\n' >&2; exit 1"], onStderr: { transcript.receive($0) })
+        XCTAssertEqual(result.status, 1)
+        XCTAssertEqual(store.records(for: connection).first?.response, "550 Denied")
+    }
+}

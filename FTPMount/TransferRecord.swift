@@ -33,6 +33,7 @@ enum TransferStatus: String, Codable {
     case retrying
     case successful
     case failed
+    case cancelled
 }
 
 struct TransferRecord: Codable, Identifiable, Equatable {

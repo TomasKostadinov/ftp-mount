@@ -14,6 +14,12 @@ final class ConnectionStore: ObservableObject {
         load()
     }
 
+    init(fileURL: URL, fileManager: FileManager = .default) {
+        self.fileURL = fileURL
+        try? fileManager.createDirectory(at: fileURL.deletingLastPathComponent(), withIntermediateDirectories: true)
+        load()
+    }
+
     func connection(id: UUID?) -> FTPConnection? {
         guard let id else { return connections.first }
         return connections.first { $0.id == id }

@@ -36,7 +36,10 @@ struct FTPMountApp: App {
             ContentView()
                 .environmentObject(store)
                 .environmentObject(mounts)
-                .task { appDelegate.mountController = mounts }
+                .task {
+                    appDelegate.mountController = mounts
+                    TransferNotifier.shared.prepare()
+                }
         }
         .defaultSize(width: 960, height: 620)
 

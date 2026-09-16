@@ -1,0 +1,5 @@
+// FTP Mount runs only on Apple Silicon and macOS 27 or later.
+ARCHS = arm64
+MACOSX_DEPLOYMENT_TARGET = 27.0
+DEAD_CODE_STRIPPING = YES
+STRIP_INSTALLED_PRODUCT = YES

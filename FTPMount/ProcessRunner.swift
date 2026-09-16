@@ -1,4 +1,30 @@
 import Foundation
+import Darwin
+
+private final class ProcessCancellation: @unchecked Sendable {
+    private let lock = NSLock()
+    private var cancelled = false
+    private var process: Process?
+
+    func launch(_ process: Process) throws {
+        try lock.withLock {
+            guard !cancelled else { throw CancellationError() }
+            try process.run()
+            self.process = process
+        }
+    }
+
+    func cancel() {
+        lock.withLock {
+            cancelled = true
+            guard let process, process.isRunning else { return }
+            process.terminate()
+            DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + 1) {
+                if process.isRunning { kill(process.processIdentifier, SIGKILL) }
+            }
+        }
+    }
+}
 
 struct ProcessResult {
     let status: Int32
@@ -39,67 +65,90 @@ enum ProcessRunnerError: LocalizedError {
 
 struct ProcessRunner {
     func run(_ executable: String, arguments: [String], stdin: Data? = nil,
-             environment: [String: String]? = nil, timeoutSeconds: Int? = nil) async throws -> ProcessResult {
-        try await withCheckedThrowingContinuation { continuation in
-            let process = Process()
-            let output = Pipe()
-            let errors = Pipe()
-            let input = Pipe()
-            let readers = DispatchGroup()
-            let resultQueue = DispatchQueue(label: "com.ftpmount.process-result")
-            let captured = ProcessOutputBox()
-            process.executableURL = URL(fileURLWithPath: executable)
-            process.arguments = arguments
-            if let environment { process.environment = ProcessInfo.processInfo.environment.merging(environment) { _, new in new } }
-            process.standardOutput = output
-            process.standardError = errors
-            if stdin != nil { process.standardInput = input }
+             environment: [String: String]? = nil, timeoutSeconds: Int? = nil,
+             onStderr: (@Sendable (Data) -> Void)? = nil) async throws -> ProcessResult {
+        try Task.checkCancellation()
+        let cancellation = ProcessCancellation()
+        return try await withTaskCancellationHandler {
+            let result: ProcessResult = try await withCheckedThrowingContinuation { continuation in
+                let process = Process()
+                let output = Pipe()
+                let errors = Pipe()
+                let input = Pipe()
+                let readers = DispatchGroup()
+                let resultQueue = DispatchQueue(label: "com.ftpmount.process-result")
+                let captured = ProcessOutputBox()
+                let timeoutTimer = timeoutSeconds.map { _ in DispatchSource.makeTimerSource(queue: .global(qos: .utility)) }
+                timeoutTimer?.setEventHandler { [weak process] in
+                    guard let process, process.isRunning else { return }
+                    captured.markTimedOut()
+                    process.terminate()
+                }
+                timeoutTimer?.resume()
+                process.executableURL = URL(fileURLWithPath: executable)
+                process.arguments = arguments
+                if let environment { process.environment = ProcessInfo.processInfo.environment.merging(environment) { _, new in new } }
+                process.standardOutput = output
+                process.standardError = errors
+                if stdin != nil { process.standardInput = input }
 
-            process.terminationHandler = { process in
-                readers.notify(queue: resultQueue) {
-                    let (outputData, errorData, timedOut) = captured.values()
-                    continuation.resume(returning: ProcessResult(status: process.terminationStatus,
-                                                                  stdout: outputData, stderr: errorData,
-                                                                  timedOut: timedOut))
-                }
-            }
-
-            do {
-                readers.enter()
-                DispatchQueue.global(qos: .utility).async {
-                    captured.setOutput(output.fileHandleForReading.readDataToEndOfFile())
-                    readers.leave()
-                }
-                readers.enter()
-                DispatchQueue.global(qos: .utility).async {
-                    captured.setErrors(errors.fileHandleForReading.readDataToEndOfFile())
-                    readers.leave()
-                }
-                try process.run()
-                if let timeoutSeconds {
-                    DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + .seconds(timeoutSeconds)) {
-                        if process.isRunning {
-                            captured.markTimedOut()
-                            process.terminate()
-                        }
+                process.terminationHandler = { process in
+                    timeoutTimer?.cancel()
+                    readers.notify(queue: resultQueue) {
+                        let (outputData, errorData, timedOut) = captured.values()
+                        continuation.resume(returning: ProcessResult(status: process.terminationStatus,
+                                                                      stdout: outputData, stderr: errorData,
+                                                                      timedOut: timedOut))
                     }
                 }
-                if let stdin {
-                    input.fileHandleForWriting.write(stdin)
-                    try? input.fileHandleForWriting.close()
+
+                do {
+                    readers.enter()
+                    DispatchQueue.global(qos: .utility).async {
+                        captured.setOutput(output.fileHandleForReading.readDataToEndOfFile())
+                        try? output.fileHandleForReading.close()
+                        readers.leave()
+                    }
+                    readers.enter()
+                    DispatchQueue.global(qos: .utility).async {
+                        var data = Data()
+                        while true {
+                            let chunk = errors.fileHandleForReading.availableData
+                            if chunk.isEmpty { break }
+                            data.append(chunk)
+                            onStderr?(chunk)
+                        }
+                        captured.setErrors(data)
+                        try? errors.fileHandleForReading.close()
+                        readers.leave()
+                    }
+                    try cancellation.launch(process)
+                    if let timeoutSeconds {
+                        timeoutTimer?.schedule(deadline: .now() + .seconds(timeoutSeconds))
+                    }
+                    if let stdin {
+                        input.fileHandleForWriting.write(stdin)
+                        try? input.fileHandleForWriting.close()
+                    }
+                } catch {
+                    timeoutTimer?.cancel()
+                    try? output.fileHandleForWriting.close()
+                    try? errors.fileHandleForWriting.close()
+                    continuation.resume(throwing: error is CancellationError ? error : ProcessRunnerError.failedToLaunch(error))
                 }
-            } catch {
-                try? output.fileHandleForWriting.close()
-                try? errors.fileHandleForWriting.close()
-                continuation.resume(throwing: ProcessRunnerError.failedToLaunch(error))
             }
+            try Task.checkCancellation()
+            return result
+        } onCancel: {
+            cancellation.cancel()
         }
     }
 
     func checked(_ executable: String, arguments: [String], stdin: Data? = nil,
-                 environment: [String: String]? = nil, timeoutSeconds: Int? = nil) async throws -> ProcessResult {
+                 environment: [String: String]? = nil, timeoutSeconds: Int? = nil,
+             onStderr: (@Sendable (Data) -> Void)? = nil) async throws -> ProcessResult {
         let result = try await run(executable, arguments: arguments, stdin: stdin,
-                                   environment: environment, timeoutSeconds: timeoutSeconds)
+                                   environment: environment, timeoutSeconds: timeoutSeconds, onStderr: onStderr)
         if result.timedOut { throw ProcessRunnerError.timedOut(seconds: timeoutSeconds ?? 0) }
         guard result.status == 0 else {
             let message = result.stderrString.trimmingCharacters(in: .whitespacesAndNewlines)

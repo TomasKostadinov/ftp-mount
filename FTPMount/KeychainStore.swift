@@ -43,4 +43,8 @@ enum KeychainStore {
         ]
         SecItemDelete(query as CFDictionary)
     }
+
+    static func deletePassword(for connectionID: UUID) {
+        removePassword(for: connectionID)
+    }
 }

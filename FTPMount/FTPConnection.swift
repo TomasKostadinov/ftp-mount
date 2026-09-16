@@ -25,7 +25,7 @@ enum FTPSecurity: String, Codable, CaseIterable, Identifiable {
     }
 }
 
-struct FTPConnection: Codable, Identifiable, Hashable {
+struct FTPConnection: Codable, Identifiable, Hashable, Sendable {
     var id = UUID()
     var name = "My FTP"
     var host = ""

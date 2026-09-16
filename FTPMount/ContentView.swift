@@ -19,8 +19,15 @@ struct ContentView: View {
                 ConnectionRow(connection: connection, state: mounts.state(for: connection))
                     .tag(connection.id)
                     .contextMenu {
-                        Button("Mount") { Task { await mounts.mount(connection) } }
-                            .disabled(mounts.state(for: connection).isMounted)
+                        if mounts.canCancelMount(connection) {
+                            Button("Cancel Mount") { mounts.cancelMount(connection) }
+                        } else {
+                            Button("Mount") { Task { await mounts.mount(connection) } }
+                                .disabled(mounts.state(for: connection).isMounted || {
+                                    if case .syncing = mounts.state(for: connection) { return true }
+                                    return false
+                                }())
+                        }
                         Button("Show in Finder") { mounts.reveal(connection) }
                             .disabled(!mounts.state(for: connection).isMounted)
                     }
@@ -57,6 +64,8 @@ struct ContentView: View {
                                  state: mounts.state(for: connection),
                                  activity: mounts.recentActivity[connection.id],
                                  transfers: mounts.transfers(for: connection),
+                                 canCancelMount: mounts.canCancelMount(connection),
+                                 onCancelMount: { mounts.cancelMount(connection) },
                                  onMount: { Task { await mounts.mount(connection) } },
                                  onUnmount: { Task { await mounts.unmount(connection) } },
                                  onReveal: { mounts.reveal(connection) },
@@ -159,12 +168,14 @@ private struct ConnectionRow: View {
 }
 
 private struct ConnectionDetail: View {
-    private enum Section: String, CaseIterable { case overview = "Overview", transfers = "Transfers", log = "Log" }
+    private enum Section: String, CaseIterable { case overview = "Overview", transfers = "Transfers", log = "Logs" }
 
     let connection: FTPConnection
     let state: MountState
     let activity: String?
     let transfers: [TransferRecord]
+    let canCancelMount: Bool
+    let onCancelMount: () -> Void
     let onMount: () -> Void
     let onUnmount: () -> Void
     let onReveal: () -> Void
@@ -175,90 +186,117 @@ private struct ConnectionDetail: View {
     @State private var selectedSection: Section = .overview
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 24) {
-                HStack(spacing: 16) {
-                    Image(systemName: "externaldrive.fill.badge.icloud")
-                        .font(.system(size: 42)).foregroundStyle(.tint)
-                        .frame(width: 64, height: 64)
-                        .background(.tint.opacity(0.1), in: RoundedRectangle(cornerRadius: 14))
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(connection.name).font(.largeTitle.bold())
-                        Text("\(connection.protocolTitle) · \(connection.host):\(connection.port)")
-                            .foregroundStyle(.secondary)
+        VStack(alignment: .leading, spacing: 0) {
+            VStack(alignment: .leading, spacing: 10) {
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 16) {
+                        connectionHeading
+                        Spacer(minLength: 12)
+                        connectionActions
                     }
-                    Spacer()
-                    Button("Edit", action: onEdit)
+                    VStack(alignment: .leading, spacing: 8) {
+                        connectionHeading
+                        connectionActions
+                    }
                 }
-
+                HStack(spacing: 6) {
+                    StatusIndicator(state: state)
+                    Text(state.label).fontWeight(.medium)
+                    Text("·").foregroundStyle(.tertiary)
+                    Text(statusDetail).foregroundStyle(.secondary)
+                        .lineLimit(1).truncationMode(.middle).help(statusDetail)
+                }
+                .font(.caption)
                 Picker("Section", selection: $selectedSection) {
                     ForEach(Section.allCases, id: \.self) { Text($0.rawValue).tag($0) }
                 }
                 .pickerStyle(.segmented)
-
-                switch selectedSection {
-                case .overview:
-                    overview
-                case .transfers:
-                    transferList
-                case .log:
-                    activityLog
-                }
+                .controlSize(.small)
             }
-            .padding(32)
+            .padding(16)
+            Divider()
+            ScrollView {
+                VStack(alignment: .leading, spacing: 12) {
+                    switch selectedSection {
+                    case .overview:
+                        overview
+                    case .transfers:
+                        transferList
+                    case .log:
+                        activityLog
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(16)
+            }
         }
         .navigationTitle(connection.name)
     }
 
+    private var connectionHeading: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "externaldrive.fill.badge.icloud")
+                .font(.title2).foregroundStyle(.tint)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(connection.name).font(.title3.bold()).lineLimit(1)
+                Text("\(connection.protocolTitle) · \(connection.host):\(connection.port)")
+                    .font(.caption).foregroundStyle(.secondary).lineLimit(1)
+            }
+        }
+    }
+
+    private var connectionActions: some View {
+        HStack(spacing: 6) {
+            if state.isMounted {
+                Button("Show in Finder", action: onReveal)
+                Button("Unmount", action: onUnmount).buttonStyle(.borderedProminent)
+            } else if canCancelMount {
+                Button("Cancel Mount", action: onCancelMount)
+                    .keyboardShortcut(.cancelAction)
+            } else {
+                Button("Test", action: onTest).disabled(isBusy)
+                Button("Mount", action: onMount).buttonStyle(.borderedProminent).disabled(isBusy)
+            }
+            Divider().frame(height: 16)
+            Button("Edit", action: onEdit).disabled(isBusy)
+            Menu {
+                Button("Delete Server", role: .destructive, action: onDelete).disabled(isBusy)
+            } label: {
+                Image(systemName: "ellipsis")
+            }
+            .menuIndicator(.hidden)
+            .fixedSize()
+            .help("More server actions")
+            .accessibilityLabel("More server actions")
+        }
+        .controlSize(.small)
+        .fixedSize()
+    }
+
     @ViewBuilder private var overview: some View {
-        VStack(alignment: .leading, spacing: 24) {
-                GroupBox {
-                    HStack(spacing: 14) {
-                        StatusIndicator(state: state)
-                        VStack(alignment: .leading, spacing: 3) {
-                            Text(state.label).font(.headline)
-                            Text(statusDetail).font(.callout).foregroundStyle(.secondary)
-                        }
-                        Spacer()
-                        if state.isMounted {
-                            Button("Show in Finder", action: onReveal)
-                            Button("Unmount", action: onUnmount).buttonStyle(.borderedProminent)
-                        } else {
-                            Button("Test", action: onTest)
-                            Button("Mount", action: onMount).buttonStyle(.borderedProminent).disabled(isBusy)
-                        }
-                    }
-                    .padding(8)
-                }
-
-                Grid(alignment: .leading, horizontalSpacing: 28, verticalSpacing: 14) {
-                    detailRow("Remote folder", connection.normalizedRemotePath)
-                    detailRow("Username", connection.username)
-                    detailRow("Finder drive", connection.safeVolumeName)
-                    detailRow("Protocol", connection.protocolTitle)
-                    detailRow("Mode", connection.readOnly ? "Read only" : "Read and write")
-                    detailRow("Refresh", "Every \(connection.refreshInterval) seconds")
-                    detailRow("Timeouts", "Connect \(connection.effectiveConnectionTimeout)s · Transfer \(connection.effectiveTransferTimeout)s")
-                    detailRow("At login", connection.mountAtLogin ? "Mount automatically" : "Manual")
-                }
-
-                if case .failed(let message) = state {
-                    Label(message, systemImage: "exclamationmark.triangle.fill")
-                        .foregroundStyle(.red).textSelection(.enabled)
-                }
-
-                Divider()
-                HStack {
-                    Spacer()
-                    Button("Delete Server", role: .destructive, action: onDelete)
-                }
+        VStack(alignment: .leading, spacing: 12) {
+            Grid(alignment: .leading, horizontalSpacing: 18, verticalSpacing: 7) {
+                detailRow("Remote folder", connection.normalizedRemotePath)
+                detailRow("Username", connection.username)
+                detailRow("Finder drive", connection.safeVolumeName)
+                detailRow("Protocol", connection.protocolTitle)
+                detailRow("Mode", connection.readOnly ? "Read only" : "Read and write")
+                detailRow("Refresh", "Every \(connection.refreshInterval) seconds")
+                detailRow("Timeouts", "Connect \(connection.effectiveConnectionTimeout)s · Transfer \(connection.effectiveTransferTimeout)s")
+                detailRow("At login", connection.mountAtLogin ? "Mount automatically" : "Manual")
+            }
+            .font(.callout)
+            if case .failed(let message) = state {
+                Label(message, systemImage: "exclamationmark.triangle.fill")
+                    .foregroundStyle(.red).textSelection(.enabled)
+            }
         }
     }
 
     @ViewBuilder private var transferList: some View {
-        let completed = transfers.filter { $0.status == .successful || $0.status == .failed }
-        VStack(alignment: .leading, spacing: 16) {
-            HStack(spacing: 18) {
+        let completed = transfers.filter { $0.status == .successful || $0.status == .failed || $0.status == .cancelled }
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 12) {
                 Label("\(completed.filter { $0.status == .successful }.count) successful", systemImage: "checkmark.circle.fill")
                     .foregroundStyle(.green)
                 Label("\(completed.filter { $0.status == .failed }.count) failed", systemImage: "xmark.circle.fill")
@@ -277,10 +315,14 @@ private struct ConnectionDetail: View {
 
     @ViewBuilder private var activityLog: some View {
         VStack(alignment: .leading, spacing: 12) {
+            FTPCommandLogView(connectionID: connection.id)
+                .id(connection.id)
+            Divider()
             HStack {
+                Text("Transfer activity").font(.headline)
                 Text("Latest first").font(.caption).foregroundStyle(.secondary)
                 Spacer()
-                Button("Clear Log", action: onClearHistory).disabled(transfers.isEmpty)
+                Button("Clear Activity", action: onClearHistory).disabled(transfers.isEmpty)
             }
             if transfers.isEmpty {
                 ContentUnavailableView("No Activity Yet", systemImage: "list.bullet.rectangle",
@@ -301,7 +343,7 @@ private struct ConnectionDetail: View {
         case .mounted(let url): activity ?? url.path
         case .syncing(let detail): detail
         case .failed: "The last operation did not complete."
-        case .unmounted: "Ready to mount as a Finder disk."
+        case .unmounted: activity ?? "Ready to mount as a Finder disk."
         }
     }
 
@@ -318,10 +360,10 @@ private struct TransferRow: View {
     let showMessages: Bool
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack(alignment: .top, spacing: 12) {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(alignment: .top, spacing: 8) {
                 Image(systemName: record.operation.symbol)
-                    .foregroundStyle(statusColor).font(.title3).frame(width: 24)
+                    .foregroundStyle(statusColor).font(.body).frame(width: 18)
                 VStack(alignment: .leading, spacing: 3) {
                     HStack {
                         Text(record.operation.title).fontWeight(.semibold)
@@ -331,7 +373,7 @@ private struct TransferRow: View {
                             Text(destination).lineLimit(1).truncationMode(.middle)
                         }
                     }
-                    HStack(spacing: 8) {
+                    HStack(spacing: 4) {
                         Text(statusText).foregroundStyle(statusColor)
                         Text(record.startedAt, style: .time).foregroundStyle(.secondary)
                     }
@@ -345,12 +387,12 @@ private struct TransferRow: View {
             if showMessages {
                 ForEach(Array(record.messages.enumerated()), id: \.offset) { _, message in
                     Text(message).font(.caption.monospaced()).foregroundStyle(.secondary)
-                        .padding(.leading, 36).textSelection(.enabled)
+                        .padding(.leading, 26).textSelection(.enabled)
                 }
             }
         }
-        .padding(12)
-        .background(.quaternary.opacity(0.45), in: RoundedRectangle(cornerRadius: 10))
+        .padding(8)
+        .background(.quaternary.opacity(0.45), in: RoundedRectangle(cornerRadius: 5))
     }
 
     private var statusColor: Color {
@@ -359,6 +401,7 @@ private struct TransferRow: View {
         case .failed: .red
         case .retrying: .orange
         case .running: .blue
+        case .cancelled: .secondary
         }
     }
 
@@ -368,6 +411,7 @@ private struct TransferRow: View {
         case .failed: retryCount == 0 ? "Failed (not retryable)" : "Failed after \(retryCount) retr\(retryCount == 1 ? "y" : "ies")"
         case .retrying: "Retry \(max(1, retryCount))/\(max(1, record.maximumAttempts - 1))"
         case .running: "In progress"
+        case .cancelled: "Cancelled"
         }
     }
 
@@ -538,4 +582,86 @@ private struct ConnectionEditor: View {
 
 #Preview {
     ContentView().environmentObject(ConnectionStore()).environmentObject(MountController())
+}
+
+
+private struct FTPCommandLogView: View {
+    let connectionID: UUID
+    @State private var records: [FTPCommandRecord] = []
+    @State private var filter = ""
+    @State private var selection: UUID?
+
+    private var filteredRecords: [FTPCommandRecord] {
+        records.filter { $0.matches(filter) }
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                Text("FTP commands").font(.headline)
+                TextField("Filter commands or responses", text: $filter)
+                    .textFieldStyle(.roundedBorder)
+                    .accessibilityLabel("Filter commands or responses")
+                Button("Clear Commands") {
+                    FTPCommandLogStore.shared.clear(connectionID: connectionID)
+                    records = []
+                    selection = nil
+                }
+                .disabled(records.isEmpty)
+            }
+            .controlSize(.small)
+            Text("\(filteredRecords.count) of \(records.count) commands · This session · Latest first")
+                .font(.caption).foregroundStyle(.secondary)
+            if records.isEmpty {
+                ContentUnavailableView("No FTP Commands Yet", systemImage: "terminal",
+                                       description: Text("FTP and FTPS commands appear here as they run."))
+            } else {
+                HSplitView {
+                    List(selection: $selection) {
+                        ForEach(filteredRecords) { record in
+                            HStack(spacing: 8) {
+                                Text(record.timestamp, style: .time)
+                                    .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                                Text(record.command).font(.system(.callout, design: .monospaced))
+                                    .lineLimit(1).truncationMode(.middle)
+                            }
+                            .help(record.command)
+                            .listRowInsets(EdgeInsets(top: 3, leading: 6, bottom: 3, trailing: 6))
+                            .tag(record.id)
+                        }
+                    }
+                    .listStyle(.plain)
+                    .environment(\.defaultMinListRowHeight, 24)
+                    .overlay {
+                        if filteredRecords.isEmpty { Text("No matching commands").foregroundStyle(.secondary) }
+                    }
+                    .frame(minWidth: 180)
+                    ScrollView {
+                        VStack(alignment: .leading, spacing: 8) {
+                            if let record = filteredRecords.first(where: { $0.id == selection }) {
+                                Text(record.command).font(.system(.body, design: .monospaced).bold())
+                                Text("Server response").font(.headline)
+                                Text(record.response.isEmpty ? "No response received yet." : record.response)
+                                    .font(.system(.body, design: .monospaced))
+                            } else {
+                                Text("Select a command to view its response.").foregroundStyle(.secondary)
+                            }
+                        }
+                        .textSelection(.enabled)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding()
+                    }
+                    .frame(minWidth: 220)
+                }
+                .frame(height: 320)
+            }
+        }
+        .task(id: connectionID) {
+            while !Task.isCancelled {
+                records = FTPCommandLogStore.shared.records(for: connectionID)
+                do { try await Task.sleep(for: .milliseconds(250)) }
+                catch { break }
+            }
+        }
+    }
 }

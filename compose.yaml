@@ -1,0 +1,24 @@
+name: ftpmount-dev
+
+services:
+  protocol-server:
+    build:
+      context: ./docker/protocol-server
+    environment:
+      FTP_USER: ftpuser
+      FTP_PASSWORD: ftppass
+    ports:
+      - "${FTP_TEST_PORT:-2121}:21"
+      - "${FTPS_TEST_PORT:-2990}:990"
+      - "${SFTP_TEST_PORT:-2222}:22"
+      - "30000-30009:30000-30009"
+      - "30100-30109:30100-30109"
+    tmpfs:
+      - /srv/sftp:rw,exec,mode=0755
+    healthcheck:
+      test: ["CMD-SHELL", "nc -z 127.0.0.1 21 && nc -z 127.0.0.1 22 && nc -z 127.0.0.1 990"]
+      interval: 2s
+      timeout: 2s
+      retries: 20
+      start_period: 3s
+    stop_grace_period: 3s

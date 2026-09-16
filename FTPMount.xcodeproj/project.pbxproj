@@ -6,57 +6,19 @@
 	objectVersion = 77;
 	objects = {
 
-/* Begin PBXBuildFile section */
-		D3BA958B2D9D753400FAF4A2 /* FTPMountExtension.appex in Embed ExtensionKit Extensions */ = {isa = PBXBuildFile; fileRef = D3BA95812D9D753400FAF4A2 /* FTPMountExtension.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
-		D3BA95932D9D754E00FAF4A2 /* FSKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = D3BA95922D9D754E00FAF4A2 /* FSKit.framework */; };
-/* End PBXBuildFile section */
-
-/* Begin PBXContainerItemProxy section */
-		D3BA95892D9D753400FAF4A2 /* PBXContainerItemProxy */ = {
-			isa = PBXContainerItemProxy;
-			containerPortal = D3BA95662D9D74FC00FAF4A2 /* Project object */;
-			proxyType = 1;
-			remoteGlobalIDString = D3BA95802D9D753400FAF4A2;
-			remoteInfo = appex;
-		};
-/* End PBXContainerItemProxy section */
-
-/* Begin PBXCopyFilesBuildPhase section */
-		D3BA95902D9D753400FAF4A2 /* Embed ExtensionKit Extensions */ = {
-			isa = PBXCopyFilesBuildPhase;
-			buildActionMask = 2147483647;
-			dstPath = "$(EXTENSIONS_FOLDER_PATH)";
-			dstSubfolderSpec = 16;
-			files = (
-				D3BA958B2D9D753400FAF4A2 /* FTPMountExtension.appex in Embed ExtensionKit Extensions */,
-			);
-			name = "Embed ExtensionKit Extensions";
-			runOnlyForDeploymentPostprocessing = 0;
-		};
-/* End PBXCopyFilesBuildPhase section */
-
 /* Begin PBXFileReference section */
 		00B0E1AF6A384C132E16037B /* README.md */ = {isa = PBXFileReference; lastKnownFileType = net.daringfireball.markdown; path = README.md; sourceTree = "<group>"; };
-		5BABA0E0E129553F626097AC /* SampleCode.xcconfig */ = {isa = PBXFileReference; name = SampleCode.xcconfig; path = Configuration/SampleCode.xcconfig; sourceTree = "<group>"; };
+		5BABA0E0E129553F626097AC /* Build.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; name = Build.xcconfig; path = Configuration/Build.xcconfig; sourceTree = "<group>"; };
 		D3BA956E2D9D74FC00FAF4A2 /* FTPMount.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = FTPMount.app; sourceTree = BUILT_PRODUCTS_DIR; };
-		D3BA95812D9D753400FAF4A2 /* FTPMountExtension.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.extensionkit-extension"; includeInIndex = 0; path = FTPMountExtension.appex; sourceTree = BUILT_PRODUCTS_DIR; };
-		D3BA95922D9D754E00FAF4A2 /* FSKit.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = FSKit.framework; path = System/Library/Frameworks/FSKit.framework; sourceTree = SDKROOT; };
-		D6F6ABACB66D801BACAE8B33 /* LICENSE.txt */ = {isa = PBXFileReference; includeInIndex = 1; path = LICENSE.txt; sourceTree = "<group>"; };
+		D6F6ABACB66D801BACAE8B33 /* LICENSE.txt */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text; path = LICENSE.txt; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
-/* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
-		D3BA958C2D9D753400FAF4A2 /* PBXFileSystemSynchronizedBuildFileExceptionSet */ = {
-			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
-			membershipExceptions = (
-				Info.plist,
-			);
-			target = D3BA95802D9D753400FAF4A2 /* FTPMountExtension */;
-		};
-/* End PBXFileSystemSynchronizedBuildFileExceptionSet section */
-
 /* Begin PBXFileSystemSynchronizedRootGroup section */
-		D3BA95702D9D74FC00FAF4A2 /* FTPMount */ = {isa = PBXFileSystemSynchronizedRootGroup; explicitFileTypes = {}; explicitFolders = (); path = FTPMount; sourceTree = "<group>"; };
-		D3BA95822D9D753400FAF4A2 /* FTPMountExtension */ = {isa = PBXFileSystemSynchronizedRootGroup; exceptions = (D3BA958C2D9D753400FAF4A2 /* PBXFileSystemSynchronizedBuildFileExceptionSet */, ); explicitFileTypes = {}; explicitFolders = (); path = FTPMountExtension; sourceTree = "<group>"; };
+		D3BA95702D9D74FC00FAF4A2 /* FTPMount */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = FTPMount;
+			sourceTree = "<group>";
+		};
 /* End PBXFileSystemSynchronizedRootGroup section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -67,21 +29,13 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
-		D3BA957E2D9D753400FAF4A2 /* Frameworks */ = {
-			isa = PBXFrameworksBuildPhase;
-			buildActionMask = 2147483647;
-			files = (
-				D3BA95932D9D754E00FAF4A2 /* FSKit.framework in Frameworks */,
-			);
-			runOnlyForDeploymentPostprocessing = 0;
-		};
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
 		18E16B002D6BA8B1C6A8F409 /* Configuration */ = {
 			isa = PBXGroup;
 			children = (
-				5BABA0E0E129553F626097AC /* SampleCode.xcconfig */,
+				5BABA0E0E129553F626097AC /* Build.xcconfig */,
 			);
 			name = Configuration;
 			sourceTree = "<group>";
@@ -103,14 +57,6 @@
 				D3BA956E2D9D74FC00FAF4A2 /* FTPMount.app */,
 			);
 			name = Products;
-			sourceTree = "<group>";
-		};
-		D3BA95912D9D754E00FAF4A2 /* Frameworks */ = {
-			isa = PBXGroup;
-			children = (
-				D3BA95922D9D754E00FAF4A2 /* FSKit.framework */,
-			);
-			name = Frameworks;
 			sourceTree = "<group>";
 		};
 		DD33ECF39CC0EC7CAE4523D0 /* LICENSE */ = {
@@ -145,26 +91,6 @@
 			productReference = D3BA956E2D9D74FC00FAF4A2 /* FTPMount.app */;
 			productType = "com.apple.product-type.application";
 		};
-		D3BA95802D9D753400FAF4A2 /* FTPMountExtension */ = {
-			isa = PBXNativeTarget;
-			buildConfigurationList = D3BA958D2D9D753400FAF4A2 /* Build configuration list for PBXNativeTarget "FTPMountExtension" */;
-			buildPhases = (
-				D3BA957D2D9D753400FAF4A2 /* Sources */,
-				D3BA957E2D9D753400FAF4A2 /* Frameworks */,
-				D3BA957F2D9D753400FAF4A2 /* Resources */,
-			);
-			buildRules = (
-			);
-			dependencies = (
-			);
-			fileSystemSynchronizedGroups = (
-				D3BA95822D9D753400FAF4A2 /* FTPMountExtension */,
-			);
-			name = FTPMountExtension;
-			productName = appex;
-			productReference = D3BA95812D9D753400FAF4A2 /* FTPMountExtension.appex */;
-			productType = "com.apple.product-type.extensionkit-extension";
-		};
 /* End PBXNativeTarget section */
 
 /* Begin PBXProject section */
@@ -177,9 +103,6 @@
 				ORGANIZATIONNAME = "FTP Mount";
 				TargetAttributes = {
 					D3BA956D2D9D74FC00FAF4A2 = {
-						CreatedOnToolsVersion = 16.3;
-					};
-					D3BA95802D9D753400FAF4A2 = {
 						CreatedOnToolsVersion = 16.3;
 					};
 				};
@@ -210,13 +133,6 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
-		D3BA957F2D9D753400FAF4A2 /* Resources */ = {
-			isa = PBXResourcesBuildPhase;
-			buildActionMask = 2147483647;
-			files = (
-			);
-			runOnlyForDeploymentPostprocessing = 0;
-		};
 /* End PBXResourcesBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
@@ -227,27 +143,12 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
-		D3BA957D2D9D753400FAF4A2 /* Sources */ = {
-			isa = PBXSourcesBuildPhase;
-			buildActionMask = 2147483647;
-			files = (
-			);
-			runOnlyForDeploymentPostprocessing = 0;
-		};
 /* End PBXSourcesBuildPhase section */
-
-/* Begin PBXTargetDependency section */
-		D3BA958A2D9D753400FAF4A2 /* PBXTargetDependency */ = {
-			isa = PBXTargetDependency;
-			target = D3BA95802D9D753400FAF4A2 /* FTPMountExtension */;
-			targetProxy = D3BA95892D9D753400FAF4A2 /* PBXContainerItemProxy */;
-		};
-/* End PBXTargetDependency section */
 
 /* Begin XCBuildConfiguration section */
 		D3BA95782D9D74FD00FAF4A2 /* Debug */ = {
 			isa = XCBuildConfiguration;
-			baseConfigurationReference = 5BABA0E0E129553F626097AC /* SampleCode.xcconfig */;
+			baseConfigurationReference = 5BABA0E0E129553F626097AC /* Build.xcconfig */;
 			buildSettings = {
 				ALWAYS_SEARCH_USER_PATHS = NO;
 				ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS = YES;
@@ -299,7 +200,6 @@
 				GCC_WARN_UNUSED_FUNCTION = YES;
 				GCC_WARN_UNUSED_VARIABLE = YES;
 				LOCALIZATION_PREFERS_STRING_CATALOGS = YES;
-				MACOSX_DEPLOYMENT_TARGET = 15.4;
 				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
 				MTL_FAST_MATH = YES;
 				ONLY_ACTIVE_ARCH = YES;
@@ -311,7 +211,7 @@
 		};
 		D3BA95792D9D74FD00FAF4A2 /* Release */ = {
 			isa = XCBuildConfiguration;
-			baseConfigurationReference = 5BABA0E0E129553F626097AC /* SampleCode.xcconfig */;
+			baseConfigurationReference = 5BABA0E0E129553F626097AC /* Build.xcconfig */;
 			buildSettings = {
 				ALWAYS_SEARCH_USER_PATHS = NO;
 				ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS = YES;
@@ -357,7 +257,6 @@
 				GCC_WARN_UNUSED_FUNCTION = YES;
 				GCC_WARN_UNUSED_VARIABLE = YES;
 				LOCALIZATION_PREFERS_STRING_CATALOGS = YES;
-				MACOSX_DEPLOYMENT_TARGET = 15.4;
 				MTL_ENABLE_DEBUG_INFO = NO;
 				MTL_FAST_MATH = YES;
 				SDKROOT = macosx;
@@ -367,7 +266,7 @@
 		};
 		D3BA957B2D9D74FD00FAF4A2 /* Debug */ = {
 			isa = XCBuildConfiguration;
-			baseConfigurationReference = 5BABA0E0E129553F626097AC /* SampleCode.xcconfig */;
+			baseConfigurationReference = 5BABA0E0E129553F626097AC /* Build.xcconfig */;
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
@@ -386,9 +285,8 @@
 					"$(inherited)",
 					"@executable_path/../Frameworks",
 				);
-				MACOSX_DEPLOYMENT_TARGET = 14.0;
 				MARKETING_VERSION = 1.0;
-				PRODUCT_BUNDLE_IDENTIFIER = "com.ftpmount.app${SAMPLE_CODE_DISAMBIGUATOR}";
+				PRODUCT_BUNDLE_IDENTIFIER = com.ftpmount.app;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				PROVISIONING_PROFILE_SPECIFIER = "";
 				SWIFT_EMIT_LOC_STRINGS = YES;
@@ -398,7 +296,7 @@
 		};
 		D3BA957C2D9D74FD00FAF4A2 /* Release */ = {
 			isa = XCBuildConfiguration;
-			baseConfigurationReference = 5BABA0E0E129553F626097AC /* SampleCode.xcconfig */;
+			baseConfigurationReference = 5BABA0E0E129553F626097AC /* Build.xcconfig */;
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
@@ -417,71 +315,10 @@
 					"$(inherited)",
 					"@executable_path/../Frameworks",
 				);
-				MACOSX_DEPLOYMENT_TARGET = 14.0;
 				MARKETING_VERSION = 1.0;
-				PRODUCT_BUNDLE_IDENTIFIER = "com.ftpmount.app${SAMPLE_CODE_DISAMBIGUATOR}";
+				PRODUCT_BUNDLE_IDENTIFIER = com.ftpmount.app;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				PROVISIONING_PROFILE_SPECIFIER = "";
-				SWIFT_EMIT_LOC_STRINGS = YES;
-				SWIFT_VERSION = 5.0;
-			};
-			name = Release;
-		};
-		D3BA958E2D9D753400FAF4A2 /* Debug */ = {
-			isa = XCBuildConfiguration;
-			baseConfigurationReference = 5BABA0E0E129553F626097AC /* SampleCode.xcconfig */;
-			buildSettings = {
-				CODE_SIGN_ENTITLEMENTS = FTPMountExtension/FTPMountExtension.entitlements;
-				CODE_SIGN_IDENTITY = "Mac Developer";
-				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 1;
-				DEVELOPMENT_TEAM = "";
-				ENABLE_USER_SCRIPT_SANDBOXING = YES;
-				GENERATE_INFOPLIST_FILE = YES;
-				INFOPLIST_FILE = FTPMountExtension/Info.plist;
-				INFOPLIST_KEY_CFBundleDisplayName = "FTPMount file system";
-				INFOPLIST_KEY_NSHumanReadableCopyright = "";
-				LD_RUNPATH_SEARCH_PATHS = (
-					"$(inherited)",
-					"@executable_path/../Frameworks",
-					"@executable_path/../../../../Frameworks",
-				);
-				MACOSX_DEPLOYMENT_TARGET = 26.0;
-				MARKETING_VERSION = 1.0;
-				PRODUCT_BUNDLE_IDENTIFIER = "com.ftpmount.app${SAMPLE_CODE_DISAMBIGUATOR}.filesystem";
-				PRODUCT_NAME = "$(TARGET_NAME)";
-				PROVISIONING_PROFILE_SPECIFIER = "";
-				SKIP_INSTALL = YES;
-				SWIFT_EMIT_LOC_STRINGS = YES;
-				SWIFT_VERSION = 5.0;
-			};
-			name = Debug;
-		};
-		D3BA958F2D9D753400FAF4A2 /* Release */ = {
-			isa = XCBuildConfiguration;
-			baseConfigurationReference = 5BABA0E0E129553F626097AC /* SampleCode.xcconfig */;
-			buildSettings = {
-				CODE_SIGN_ENTITLEMENTS = FTPMountExtension/FTPMountExtension.entitlements;
-				CODE_SIGN_IDENTITY = "Mac Developer";
-				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 1;
-				DEVELOPMENT_TEAM = "";
-				ENABLE_USER_SCRIPT_SANDBOXING = YES;
-				GENERATE_INFOPLIST_FILE = YES;
-				INFOPLIST_FILE = FTPMountExtension/Info.plist;
-				INFOPLIST_KEY_CFBundleDisplayName = "FTPMount file system";
-				INFOPLIST_KEY_NSHumanReadableCopyright = "";
-				LD_RUNPATH_SEARCH_PATHS = (
-					"$(inherited)",
-					"@executable_path/../Frameworks",
-					"@executable_path/../../../../Frameworks",
-				);
-				MACOSX_DEPLOYMENT_TARGET = 26.0;
-				MARKETING_VERSION = 1.0;
-				PRODUCT_BUNDLE_IDENTIFIER = "com.ftpmount.app${SAMPLE_CODE_DISAMBIGUATOR}.filesystem";
-				PRODUCT_NAME = "$(TARGET_NAME)";
-				PROVISIONING_PROFILE_SPECIFIER = "";
-				SKIP_INSTALL = YES;
 				SWIFT_EMIT_LOC_STRINGS = YES;
 				SWIFT_VERSION = 5.0;
 			};
@@ -504,15 +341,6 @@
 			buildConfigurations = (
 				D3BA957B2D9D74FD00FAF4A2 /* Debug */,
 				D3BA957C2D9D74FD00FAF4A2 /* Release */,
-			);
-			defaultConfigurationIsVisible = 0;
-			defaultConfigurationName = Release;
-		};
-		D3BA958D2D9D753400FAF4A2 /* Build configuration list for PBXNativeTarget "FTPMountExtension" */ = {
-			isa = XCConfigurationList;
-			buildConfigurations = (
-				D3BA958E2D9D753400FAF4A2 /* Debug */,
-				D3BA958F2D9D753400FAF4A2 /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
