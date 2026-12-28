@@ -11,7 +11,7 @@ Browse FTP, FTPS, and SFTP servers in Finder on Apple Silicon Macs running macOS
 3. Enter your connection details, then choose **Test & Save**.
 4. Choose **Connect** and open the server from Finder’s **Locations** sidebar.
 
-FTP Mount supports uploads, downloads, renames, moves, and deletions from Finder. Select a server to open **Overview**, **Transfers**, or **Logs** from the window toolbar. The **Logs → FTP Commands** view lets you filter FTP and FTPS commands and inspect their server replies. Connection passwords are stored in macOS Keychain. Use SFTP or FTPS when your server supports it.
+FTP Mount supports uploads, downloads, renames, moves, and deletions from Finder. Open **Transfers** to review file operations and expand their attempt details. Open **Logs** to filter FTP, FTPS, and SFTP commands by type or result and inspect requests, replies, and directory listings. Connection passwords are stored in macOS Keychain. Use SFTP or FTPS when your server supports it.
 
 ## Screenshots
 
@@ -23,7 +23,7 @@ Screenshots use fictional servers and sample files.
 
 ## How Finder access works
 
-FTP Mount uses Apple’s File Provider to list folders on demand. Finder manages the local file cache. The app refreshes folders you’ve already browsed, and **Disconnect** waits for pending changes before disconnecting. File Provider locations can remain available when you close the management app.
+FTP Mount uses Apple’s File Provider to list folders on demand. Finder caches files while the server is connected. Use **Eject from Finder** in the toolbar to remove the location and clear the mount cache. The saved connection stays available and starts fresh when you connect again. If macOS recovers unsynced local edits, FTP Mount shows where to find them. Closing the management app leaves Finder locations connected.
 
 ## Development
 
@@ -32,6 +32,14 @@ Build with Xcode and the macOS 27 SDK. Source builds that connect to Finder need
 1. Copy [`Configuration/Signing.xcconfig.example`](Configuration/Signing.xcconfig.example) to `Configuration/Signing.xcconfig` and set your Apple Developer team.
 2. Open `FTPMount.xcodeproj` and build the **FTPMount** scheme, or run `scripts/build.sh`.
 3. See [Testing](TESTING.md) for the Docker servers, protocol checks, and large-file and folder tests.
+
+## Releases
+
+Run `scripts/release-version.sh` to print the release identifier for the current commit. GitHub titles, tags, and ZIP names use the UTC date and short Git commit, such as `2026.12.29-a1b2c3d`. The app and its extension use the numeric date as their bundle version and the Git commit count as their build number.
+
+On an Apple Silicon Mac with Xcode signed into the Apple Developer team and `Configuration/Signing.xcconfig` configured, commit the source and run `scripts/release.sh`. The script builds that commit, submits it to Apple for notarization, and verifies the ZIP under `.context/releases/`.
+
+Run `scripts/release.sh --publish [release-notes.md]` to additionally push the tag to `origin` and publish the verified ZIP and its SHA-256 checksum with GitHub CLI. Authenticate `gh` with write access to the repository first.
 
 ## License
 

@@ -6,6 +6,7 @@ cd "$repo_dir"
 
 scripts/build.sh
 scripts/test-platform.sh
+scripts/test-release-version.sh
 scripts/test-unit.sh
 scripts/test-integration.sh
 scripts/test-stress.sh
