@@ -70,6 +70,13 @@ struct FTPConnection: Codable, Identifiable, Hashable, Sendable {
 }
 
 enum MountState: Equatable {
+    enum ToolbarControls: Equatable {
+        case connected
+        case disconnected
+        case cancellable
+        case busy
+    }
+
     case unmounted
     case syncing(String)
     case mounted(URL)
@@ -78,6 +85,14 @@ enum MountState: Equatable {
     var isMounted: Bool {
         if case .mounted = self { return true }
         return false
+    }
+
+    func toolbarControls(canCancelMount: Bool) -> ToolbarControls {
+        switch self {
+        case .mounted: .connected
+        case .syncing: canCancelMount ? .cancellable : .busy
+        case .unmounted, .failed: .disconnected
+        }
     }
 
     func secondaryDetail(activity: String?) -> String? {

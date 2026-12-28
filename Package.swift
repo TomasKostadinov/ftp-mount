@@ -36,6 +36,7 @@ let package = Package(
                 "ProcessRunner.swift",
                 "RemoteClient.swift",
                 "RemoteTreeIndexer.swift",
+                "ServerToolbarLayout.swift",
                 "TransferHistoryStore.swift",
                 "TransferNotificationDecision.swift",
                 "TransferRecord.swift"

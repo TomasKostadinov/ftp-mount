@@ -171,7 +171,19 @@ private struct ConnectionRow: View {
 }
 
 private struct ConnectionDetail: View {
-    private enum Section: String, CaseIterable { case overview = "Overview", transfers = "Transfers", log = "Logs" }
+    private enum Section: String, CaseIterable {
+        case overview = "Overview"
+        case transfers = "Transfers"
+        case log = "Logs"
+
+        var symbol: String {
+            switch self {
+            case .overview: "info.circle"
+            case .transfers: "arrow.up.arrow.down"
+            case .log: "list.bullet"
+            }
+        }
+    }
 
     let connection: FTPConnection
     let state: MountState
@@ -188,31 +200,14 @@ private struct ConnectionDetail: View {
     let onDelete: () -> Void
     @State private var selectedSection: Section = .overview
     @State private var showTransferActivity = false
+    @State private var usesSectionMenu = false
+
+    private var toolbarControls: MountState.ToolbarControls {
+        state.toolbarControls(canCancelMount: canCancelMount)
+    }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            VStack(spacing: 12) {
-                connectionHeading
-                ViewThatFits(in: .horizontal) {
-                    HStack(spacing: 14) {
-                        connectionStatus.fixedSize()
-                        connectionActions
-                    }
-                    VStack(spacing: 8) {
-                        connectionStatus
-                        connectionActions
-                    }
-                }
-                Picker("Section", selection: $selectedSection) {
-                    ForEach(Section.allCases, id: \.self) { Text($0.rawValue).tag($0) }
-                }
-                .pickerStyle(.segmented)
-                .labelsHidden()
-                .frame(maxWidth: 340)
-            }
-            .padding(16)
-            .frame(maxWidth: .infinity)
-            Divider()
+        Group {
             if selectedSection == .log {
                 logs
             } else if selectedSection == .transfers && completedTransfers.isEmpty {
@@ -234,56 +229,77 @@ private struct ConnectionDetail: View {
                 }
             }
         }
-        .navigationTitle("FTP Mount")
-    }
-
-    private var connectionHeading: some View {
-        HStack(spacing: 8) {
-            Image(systemName: "externaldrive.fill.badge.icloud")
-                .font(.title2).foregroundStyle(.tint).accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(connection.name).font(.title2.bold()).lineLimit(1).help(connection.name)
-                Text("\(connection.protocolTitle) · \(connection.host):\(connection.port)")
-                    .font(.callout).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
-                    .help("\(connection.host):\(connection.port)")
+        .onGeometryChange(for: Bool.self) { geometry in
+            ServerToolbarLayout.usesSectionMenu(in: geometry.size.width)
+        } action: { usesSectionMenu = $0 }
+        .navigationTitle(connection.name)
+        .navigationSubtitle(state.label)
+        .toolbar {
+            ToolbarItem(placement: .principal) {
+                if usesSectionMenu {
+                    Menu {
+                        ForEach(Section.allCases, id: \.self) { section in
+                            Button {
+                                selectedSection = section
+                            } label: {
+                                Label(section.rawValue, systemImage: section == selectedSection ? "checkmark" : section.symbol)
+                            }
+                        }
+                    } label: {
+                        Label(selectedSection.rawValue, systemImage: selectedSection.symbol)
+                            .labelStyle(.iconOnly)
+                    }
+                    .help("Switch Section")
+                } else {
+                    sectionPicker
+                        .pickerStyle(.segmented)
+                        .labelsHidden()
+                        .fixedSize()
+                }
+            }
+            ToolbarItemGroup(placement: .automatic) {
+                connectionActions
+                Menu {
+                    Button("Edit Server", systemImage: "pencil", action: onEdit)
+                    Button("Delete Server", systemImage: "trash", role: .destructive, action: onDelete)
+                } label: {
+                    Label("Server Actions", systemImage: "ellipsis")
+                        .labelStyle(.iconOnly)
+                }
+                .menuIndicator(.hidden)
+                .disabled(toolbarControls == .busy || toolbarControls == .cancellable)
+                .help("Server Actions")
             }
         }
     }
 
-    private var connectionStatus: some View {
-        HStack(spacing: 6) {
-            StatusIndicator(state: state).accessibilityHidden(true)
-            Text(state.label).fontWeight(.medium).lineLimit(2).help(state.label)
+    private var sectionPicker: some View {
+        Picker("Section", selection: $selectedSection) {
+            ForEach(Section.allCases, id: \.self) { Text($0.rawValue).tag($0) }
         }
-        .font(.callout)
-        .help(state.secondaryDetail(activity: activity) ?? state.label)
     }
 
-    private var connectionActions: some View {
-        HStack(spacing: 6) {
-            if state.isMounted {
-                Button("Show in Finder", action: onReveal)
-                Button("Disconnect", action: onUnmount).buttonStyle(.borderedProminent)
-            } else if canCancelMount {
-                Button("Cancel", action: onCancelMount)
-                    .keyboardShortcut(.cancelAction)
-            } else {
-                Button("Test", action: onTest).disabled(isBusy)
-                Button("Connect", action: onMount).buttonStyle(.borderedProminent).disabled(isBusy)
-            }
-            Menu {
-                Button("Edit Server", systemImage: "pencil", action: onEdit)
-                Button("Delete Server", systemImage: "trash", role: .destructive, action: onDelete)
-            } label: {
-                Label("Server Actions", systemImage: "ellipsis.circle")
-                    .labelStyle(.iconOnly)
-            }
-            .menuIndicator(.hidden)
-            .fixedSize()
-            .disabled(isBusy)
-            .help("Server actions")
+    @ViewBuilder private var connectionActions: some View {
+        switch toolbarControls {
+        case .connected:
+            action("Disconnect", icon: "eject", perform: onUnmount)
+            action("Show in Finder", icon: "folder", perform: onReveal)
+        case .cancellable:
+            action("Cancel Connection", icon: "xmark", perform: onCancelMount)
+                .keyboardShortcut(.cancelAction)
+        case .disconnected, .busy:
+            action("Test Connection", icon: "checkmark.circle", perform: onTest)
+                .disabled(toolbarControls == .busy)
+            action("Connect", icon: "power", perform: onMount)
+                .disabled(toolbarControls == .busy)
         }
-        .fixedSize()
+    }
+
+    private func action(_ title: String, icon: String, perform: @escaping () -> Void) -> some View {
+        Button(action: perform) {
+            Label(title, systemImage: icon).labelStyle(.iconOnly)
+        }
+        .help(title)
     }
 
     @ViewBuilder private var overview: some View {
@@ -292,6 +308,7 @@ private struct ConnectionDetail: View {
                 Text(detail).foregroundStyle(.secondary).textSelection(.enabled)
             }
             Grid(alignment: .leading, horizontalSpacing: 18, verticalSpacing: 10) {
+                detailRow("Server", "\(connection.host):\(connection.port)")
                 detailRow("Remote folder", connection.normalizedRemotePath)
                 detailRow("Username", connection.username)
                 detailRow("Finder location", connection.safeVolumeName)
@@ -371,11 +388,6 @@ private struct ConnectionDetail: View {
         }
     }
 
-    private var isBusy: Bool {
-        if case .syncing = state { return true }
-        return false
-    }
-
     private func detailRow(_ label: String, _ value: String) -> some View {
         GridRow {
             Text(label).foregroundStyle(.secondary).fixedSize(horizontal: true, vertical: false)
@@ -446,36 +458,6 @@ private struct TransferRow: View {
     }
 
     private var retryCount: Int { max(0, record.attempt - 1) }
-}
-
-private struct StatusIndicator: View {
-    let state: MountState
-
-    var body: some View {
-        ZStack {
-            Circle().fill(color.opacity(0.15))
-            Image(systemName: icon).foregroundStyle(color).font(.system(size: 11, weight: .semibold))
-        }
-        .frame(width: 22, height: 22)
-    }
-
-    private var color: Color {
-        switch state {
-        case .mounted: .green
-        case .syncing: .orange
-        case .failed: .red
-        case .unmounted: .secondary
-        }
-    }
-
-    private var icon: String {
-        switch state {
-        case .mounted: "checkmark"
-        case .syncing: "arrow.triangle.2.circlepath"
-        case .failed: "exclamationmark"
-        case .unmounted: "power"
-        }
-    }
 }
 
 #Preview {

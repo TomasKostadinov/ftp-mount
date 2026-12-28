@@ -11,7 +11,7 @@ Browse FTP, FTPS, and SFTP servers in Finder on Apple Silicon Macs running macOS
 3. Enter your connection details, then choose **Test & Save**.
 4. Choose **Connect** and open the server from Finder’s **Locations** sidebar.
 
-FTP Mount supports uploads, downloads, renames, moves, and deletions from Finder. Use **Transfers** to review file activity, or **Logs → FTP Commands** to filter FTP and FTPS commands and inspect their server replies. Connection passwords are stored in macOS Keychain. Use SFTP or FTPS when your server supports it.
+FTP Mount supports uploads, downloads, renames, moves, and deletions from Finder. Select a server to open **Overview**, **Transfers**, or **Logs** from the window toolbar. The **Logs → FTP Commands** view lets you filter FTP and FTPS commands and inspect their server replies. Connection passwords are stored in macOS Keychain. Use SFTP or FTPS when your server supports it.
 
 ## Screenshots
 
