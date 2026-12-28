@@ -17,9 +17,9 @@ FTP Mount supports uploads, downloads, renames, moves, and deletions from Finder
 
 Screenshots use fictional servers and sample files.
 
-![Server overview for the fictional Studio Archive connection](docs/screenshots/overview.png)
+![FTP Mount 1.1 toolbar and the Overview tab for the fictional Studio Archive server](docs/screenshots/overview.png)
 
-![Transfer history showing three sample file operations](docs/screenshots/transfers.png)
+![FTP Mount 1.1 Transfers tab showing a sample download, upload, and move](docs/screenshots/transfers.png)
 
 ## How Finder access works
 
