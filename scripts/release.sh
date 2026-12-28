@@ -126,7 +126,7 @@ verify_app "$output/unpacked/FTPMount.app"
 print -r -- "Verified package: $output/$asset"
 
 if $publish; then
-  git push origin "$commit:refs/tags/$version"
+  git push origin "${commit}:refs/tags/$version"
   if [[ ${draft:-} != true ]]; then
     notes_args=(--generate-notes)
     if [[ -n "$notes_file" ]]; then notes_args=(--notes-file "$notes_file"); fi
