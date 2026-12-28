@@ -105,9 +105,9 @@ verify_app() {
   codesign --verify --deep --strict "$bundle_path"
   for component in "$bundle_path" "$bundle_path/Contents/PlugIns/FTPMountProvider.appex" \
     "$bundle_path/Contents/Helpers/FTPMountAskPass"; do
-    signature=$(codesign -dv "$component" 2>&1)
-    grep -q '^Authority=Developer ID Application:' <<< "$signature"
-    grep -q 'flags=.*runtime' <<< "$signature"
+    signature=$(codesign -dvv "$component" 2>&1)
+    grep -q '^Authority=Developer ID Application:' <<< "$signature" || fail "Expected Developer ID signing for $component."
+    grep -q 'flags=.*runtime' <<< "$signature" || fail "Expected hardened runtime for $component."
   done
   for plist in "$bundle_path/Contents/Info.plist" "$bundle_path/Contents/PlugIns/FTPMountProvider.appex/Contents/Info.plist"; do
     [[ "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$plist")" == "$bundle_version" ]]
