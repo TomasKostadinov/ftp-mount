@@ -20,9 +20,9 @@ struct ContentView: View {
                     .tag(connection.id)
                     .contextMenu {
                         if mounts.canCancelMount(connection) {
-                            Button("Cancel Mount") { mounts.cancelMount(connection) }
+                            Button("Cancel") { mounts.cancelMount(connection) }
                         } else {
-                            Button("Mount") { Task { await mounts.mount(connection) } }
+                            Button("Connect") { Task { await mounts.mount(connection) } }
                                 .disabled(mounts.state(for: connection).isMounted || {
                                     if case .syncing = mounts.state(for: connection) { return true }
                                     return false
@@ -45,19 +45,7 @@ struct ContentView: View {
                     }
                 }
             }
-            .overlay {
-                if store.connections.isEmpty {
-                    ContentUnavailableView {
-                        Label("No FTP Servers", systemImage: "externaldrive.badge.plus")
-                    } description: {
-                        Text("Add a server to mount it as a disk in Finder.")
-                    } actions: {
-                        Button("Add Server") { showingNewConnection = true }
-                            .buttonStyle(.borderedProminent)
-                    }
-                }
-            }
-            .navigationSplitViewColumnWidth(min: 220, ideal: 250)
+            .navigationSplitViewColumnWidth(min: 180, ideal: 240, max: 320)
         } detail: {
             if let connection = selectedConnection {
                 ConnectionDetail(connection: connection,
@@ -73,11 +61,22 @@ struct ContentView: View {
                                  onEdit: { editingConnection = connection },
                                  onClearHistory: { mounts.clearTransferHistory(for: connection) },
                                  onDelete: { delete(connection) })
+            } else if store.connections.isEmpty {
+                ContentUnavailableView {
+                    Label("No Servers Yet", systemImage: "externaldrive.badge.plus")
+                } description: {
+                    Text("Add a server to browse its files in Finder.")
+                } actions: {
+                    Button("Add Server") { showingNewConnection = true }
+                        .buttonStyle(.borderedProminent)
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
                 ContentUnavailableView("Select a Server", systemImage: "externaldrive.connected.to.line.below")
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
-        .frame(minWidth: 820, minHeight: 540)
+        .frame(minWidth: 640, minHeight: 460)
         .sheet(isPresented: $showingNewConnection) {
             ConnectionEditor(connection: FTPConnection()) { connection, password in
                 try await save(connection, password: password)
@@ -99,6 +98,7 @@ struct ContentView: View {
         }
         .task {
             if selectedID == nil { selectedID = store.connections.first?.id }
+            await mounts.restore(store.connections)
             for connection in store.connections where connection.mountAtLogin {
                 await mounts.mount(connection)
             }
@@ -128,8 +128,8 @@ struct ContentView: View {
 
     private func delete(_ connection: FTPConnection) {
         Task {
-            if mounts.state(for: connection).isMounted { await mounts.unmount(connection) }
             do {
+                try await mounts.remove(connection)
                 try store.delete(connection)
                 if selectedID == connection.id { selectedID = store.connections.first?.id }
             } catch { alertMessage = error.localizedDescription }
@@ -142,19 +142,22 @@ private struct ConnectionRow: View {
     let state: MountState
 
     var body: some View {
-        HStack(spacing: 11) {
+        HStack(spacing: 8) {
             Image(systemName: "externaldrive.connected.to.line.below")
                 .font(.title3)
                 .foregroundStyle(state.isMounted ? .green : .secondary)
-                .frame(width: 28)
+                .frame(width: 22)
+                .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
-                Text(connection.name).fontWeight(.medium)
+                Text(connection.name).fontWeight(.medium).lineLimit(1)
                 Text(connection.host).font(.caption).foregroundStyle(.secondary).lineLimit(1)
             }
-            Spacer()
-            Circle().fill(statusColor).frame(width: 8, height: 8).help(state.label)
+            Spacer(minLength: 0)
+            Circle().fill(statusColor).frame(width: 7, height: 7)
+                .accessibilityLabel(state.label)
         }
         .padding(.vertical, 4)
+        .help("\(connection.name)\n\(connection.host)\n\(state.label)")
     }
 
     private var statusColor: Color {
@@ -184,106 +187,119 @@ private struct ConnectionDetail: View {
     let onClearHistory: () -> Void
     let onDelete: () -> Void
     @State private var selectedSection: Section = .overview
+    @State private var showTransferActivity = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            VStack(alignment: .leading, spacing: 10) {
+            VStack(spacing: 12) {
+                connectionHeading
                 ViewThatFits(in: .horizontal) {
-                    HStack(spacing: 16) {
-                        connectionHeading
-                        Spacer(minLength: 12)
+                    HStack(spacing: 14) {
+                        connectionStatus.fixedSize()
                         connectionActions
                     }
-                    VStack(alignment: .leading, spacing: 8) {
-                        connectionHeading
+                    VStack(spacing: 8) {
+                        connectionStatus
                         connectionActions
                     }
                 }
-                HStack(spacing: 6) {
-                    StatusIndicator(state: state)
-                    Text(state.label).fontWeight(.medium)
-                    Text("·").foregroundStyle(.tertiary)
-                    Text(statusDetail).foregroundStyle(.secondary)
-                        .lineLimit(1).truncationMode(.middle).help(statusDetail)
-                }
-                .font(.caption)
                 Picker("Section", selection: $selectedSection) {
                     ForEach(Section.allCases, id: \.self) { Text($0.rawValue).tag($0) }
                 }
                 .pickerStyle(.segmented)
-                .controlSize(.small)
+                .labelsHidden()
+                .frame(maxWidth: 340)
             }
             .padding(16)
+            .frame(maxWidth: .infinity)
             Divider()
-            ScrollView {
-                VStack(alignment: .leading, spacing: 12) {
-                    switch selectedSection {
-                    case .overview:
-                        overview
-                    case .transfers:
-                        transferList
-                    case .log:
-                        activityLog
+            if selectedSection == .log {
+                logs
+            } else if selectedSection == .transfers && completedTransfers.isEmpty {
+                ContentUnavailableView("No Completed Transfers", systemImage: "arrow.up.arrow.down",
+                                       description: Text("Uploads, downloads, moves, and deletions appear here."))
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else {
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 12) {
+                        if selectedSection == .overview {
+                            overview
+                        } else {
+                            transferList
+                        }
                     }
+                    .frame(maxWidth: selectedSection == .overview ? 540 : 900, alignment: .leading)
+                    .frame(maxWidth: .infinity)
+                    .padding(20)
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(16)
             }
         }
-        .navigationTitle(connection.name)
+        .navigationTitle("FTP Mount")
     }
 
     private var connectionHeading: some View {
         HStack(spacing: 8) {
             Image(systemName: "externaldrive.fill.badge.icloud")
-                .font(.title2).foregroundStyle(.tint)
+                .font(.title2).foregroundStyle(.tint).accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
-                Text(connection.name).font(.title3.bold()).lineLimit(1)
+                Text(connection.name).font(.title2.bold()).lineLimit(1).help(connection.name)
                 Text("\(connection.protocolTitle) · \(connection.host):\(connection.port)")
-                    .font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                    .font(.callout).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
+                    .help("\(connection.host):\(connection.port)")
             }
         }
+    }
+
+    private var connectionStatus: some View {
+        HStack(spacing: 6) {
+            StatusIndicator(state: state).accessibilityHidden(true)
+            Text(state.label).fontWeight(.medium).lineLimit(2).help(state.label)
+        }
+        .font(.callout)
+        .help(state.secondaryDetail(activity: activity) ?? state.label)
     }
 
     private var connectionActions: some View {
         HStack(spacing: 6) {
             if state.isMounted {
                 Button("Show in Finder", action: onReveal)
-                Button("Unmount", action: onUnmount).buttonStyle(.borderedProminent)
+                Button("Disconnect", action: onUnmount).buttonStyle(.borderedProminent)
             } else if canCancelMount {
-                Button("Cancel Mount", action: onCancelMount)
+                Button("Cancel", action: onCancelMount)
                     .keyboardShortcut(.cancelAction)
             } else {
                 Button("Test", action: onTest).disabled(isBusy)
-                Button("Mount", action: onMount).buttonStyle(.borderedProminent).disabled(isBusy)
+                Button("Connect", action: onMount).buttonStyle(.borderedProminent).disabled(isBusy)
             }
-            Divider().frame(height: 16)
-            Button("Edit", action: onEdit).disabled(isBusy)
             Menu {
-                Button("Delete Server", role: .destructive, action: onDelete).disabled(isBusy)
+                Button("Edit Server", systemImage: "pencil", action: onEdit)
+                Button("Delete Server", systemImage: "trash", role: .destructive, action: onDelete)
             } label: {
-                Image(systemName: "ellipsis")
+                Label("Server Actions", systemImage: "ellipsis.circle")
+                    .labelStyle(.iconOnly)
             }
             .menuIndicator(.hidden)
             .fixedSize()
-            .help("More server actions")
-            .accessibilityLabel("More server actions")
+            .disabled(isBusy)
+            .help("Server actions")
         }
-        .controlSize(.small)
         .fixedSize()
     }
 
     @ViewBuilder private var overview: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Grid(alignment: .leading, horizontalSpacing: 18, verticalSpacing: 7) {
+            if let detail = state.secondaryDetail(activity: activity) {
+                Text(detail).foregroundStyle(.secondary).textSelection(.enabled)
+            }
+            Grid(alignment: .leading, horizontalSpacing: 18, verticalSpacing: 10) {
                 detailRow("Remote folder", connection.normalizedRemotePath)
                 detailRow("Username", connection.username)
-                detailRow("Finder drive", connection.safeVolumeName)
+                detailRow("Finder location", connection.safeVolumeName)
                 detailRow("Protocol", connection.protocolTitle)
                 detailRow("Mode", connection.readOnly ? "Read only" : "Read and write")
                 detailRow("Refresh", "Every \(connection.refreshInterval) seconds")
                 detailRow("Timeouts", "Connect \(connection.effectiveConnectionTimeout)s · Transfer \(connection.effectiveTransferTimeout)s")
-                detailRow("At login", connection.mountAtLogin ? "Mount automatically" : "Manual")
+                detailRow("At login", connection.mountAtLogin ? "Connect automatically" : "Manual")
             }
             .font(.callout)
             if case .failed(let message) = state {
@@ -293,9 +309,13 @@ private struct ConnectionDetail: View {
         }
     }
 
-    @ViewBuilder private var transferList: some View {
-        let completed = transfers.filter { $0.status == .successful || $0.status == .failed || $0.status == .cancelled }
-        VStack(alignment: .leading, spacing: 6) {
+    private var completedTransfers: [TransferRecord] {
+        transfers.filter { $0.status == .successful || $0.status == .failed || $0.status == .cancelled }
+    }
+
+    private var transferList: some View {
+        let completed = completedTransfers
+        return LazyVStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 12) {
                 Label("\(completed.filter { $0.status == .successful }.count) successful", systemImage: "checkmark.circle.fill")
                     .foregroundStyle(.green)
@@ -304,32 +324,50 @@ private struct ConnectionDetail: View {
                 Spacer()
                 Button("Clear", action: onClearHistory).disabled(transfers.isEmpty)
             }
-            if completed.isEmpty {
-                ContentUnavailableView("No Completed Transfers", systemImage: "arrow.up.arrow.down",
-                                       description: Text("Uploads, downloads, moves, and deletions appear here."))
-            } else {
-                ForEach(completed) { TransferRow(record: $0, showMessages: false) }
-            }
+            ForEach(completed) { TransferRow(record: $0, showMessages: false) }
         }
     }
 
-    @ViewBuilder private var activityLog: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            FTPCommandLogView(connectionID: connection.id)
-                .id(connection.id)
-            Divider()
+    private var logs: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            if connection.remoteProtocol == .ftp {
+                Picker("Log type", selection: $showTransferActivity) {
+                    Text("FTP Commands").tag(false)
+                    Text("Transfer Activity").tag(true)
+                }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+                .fixedSize()
+                .frame(maxWidth: .infinity)
+            }
+            if connection.remoteProtocol == .ftp && !showTransferActivity {
+                FTPCommandLogView(connectionID: connection.id)
+                    .id(connection.id)
+            } else if transfers.isEmpty {
+                ContentUnavailableView("No Activity Yet", systemImage: "list.bullet.rectangle",
+                                       description: Text("Transfer attempts and retry details appear here."))
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else {
+                ScrollView {
+                    activityLog
+                        .frame(maxWidth: 900, alignment: .leading)
+                        .frame(maxWidth: .infinity)
+                }
+            }
+        }
+        .padding(16)
+        .frame(maxHeight: .infinity, alignment: .top)
+    }
+
+    private var activityLog: some View {
+        LazyVStack(alignment: .leading, spacing: 12) {
             HStack {
                 Text("Transfer activity").font(.headline)
                 Text("Latest first").font(.caption).foregroundStyle(.secondary)
                 Spacer()
                 Button("Clear Activity", action: onClearHistory).disabled(transfers.isEmpty)
             }
-            if transfers.isEmpty {
-                ContentUnavailableView("No Activity Yet", systemImage: "list.bullet.rectangle",
-                                       description: Text("Transfer attempts and retry details appear here."))
-            } else {
-                ForEach(transfers) { TransferRow(record: $0, showMessages: true) }
-            }
+            ForEach(transfers) { TransferRow(record: $0, showMessages: true) }
         }
     }
 
@@ -338,19 +376,11 @@ private struct ConnectionDetail: View {
         return false
     }
 
-    private var statusDetail: String {
-        switch state {
-        case .mounted(let url): activity ?? url.path
-        case .syncing(let detail): detail
-        case .failed: "The last operation did not complete."
-        case .unmounted: activity ?? "Ready to mount as a Finder disk."
-        }
-    }
-
     private func detailRow(_ label: String, _ value: String) -> some View {
         GridRow {
-            Text(label).foregroundStyle(.secondary).gridColumnAlignment(.trailing)
+            Text(label).foregroundStyle(.secondary).fixedSize(horizontal: true, vertical: false)
             Text(value).textSelection(.enabled)
+                .frame(maxWidth: .infinity, alignment: .leading)
         }
     }
 }
@@ -424,9 +454,9 @@ private struct StatusIndicator: View {
     var body: some View {
         ZStack {
             Circle().fill(color.opacity(0.15))
-            Image(systemName: icon).foregroundStyle(color).font(.title2)
+            Image(systemName: icon).foregroundStyle(color).font(.system(size: 11, weight: .semibold))
         }
-        .frame(width: 48, height: 48)
+        .frame(width: 22, height: 22)
     }
 
     private var color: Color {
@@ -448,220 +478,6 @@ private struct StatusIndicator: View {
     }
 }
 
-private struct ConnectionEditor: View {
-    @Environment(\.dismiss) private var dismiss
-    @State private var connection: FTPConnection
-    @State private var password: String
-    @State private var validationMessage: String?
-    @State private var isSaving = false
-    let onSave: (FTPConnection, String) async throws -> Void
-
-    init(connection: FTPConnection, onSave: @escaping (FTPConnection, String) async throws -> Void) {
-        _connection = State(initialValue: connection)
-        _password = State(initialValue: KeychainStore.password(for: connection.id))
-        self.onSave = onSave
-    }
-
-    var body: some View {
-        VStack(spacing: 0) {
-            HStack {
-                Text(connection.host.isEmpty ? "Add Server" : "Edit Server").font(.title2.bold())
-                Spacer()
-            }
-            .padding(24)
-
-            Form {
-                Section("Server") {
-                    TextField("Display name", text: $connection.name)
-                    Picker("Protocol", selection: protocolBinding) {
-                        ForEach(RemoteProtocol.allCases) { Text($0.title).tag($0) }
-                    }
-                    HStack {
-                        TextField("Hostname", text: $connection.host).textContentType(.URL)
-                        TextField("Port", value: $connection.port, format: .number).frame(width: 80)
-                    }
-                    TextField("Remote folder", text: $connection.remotePath, prompt: Text("/"))
-                    if connection.remoteProtocol == .ftp {
-                        Picker("Security", selection: $connection.security) {
-                            ForEach(FTPSecurity.allCases) { Text($0.title).tag($0) }
-                        }
-                        Toggle("Verify TLS certificate", isOn: $connection.verifyTLS)
-                            .disabled(connection.security == .none)
-                    } else {
-                        Toggle("Verify SSH host key", isOn: optionalBoolBinding(\FTPConnection.verifyHostKey, default: true))
-                        TextField("Private key file (optional)", text: optionalStringBinding(\FTPConnection.privateKeyPath))
-                    }
-                }
-
-                Section("Credentials") {
-                    TextField("Username", text: $connection.username).textContentType(.username)
-                    SecureField("Password", text: $password).textContentType(.password)
-                }
-
-                Section("Mount") {
-                    Toggle("Read only", isOn: $connection.readOnly)
-                    Toggle("Mount when FTP Mount opens", isOn: $connection.mountAtLogin)
-                    Stepper("Check remote changes every \(connection.refreshInterval) seconds",
-                            value: $connection.refreshInterval, in: 5...3600, step: 5)
-                }
-
-                Section("Timeouts") {
-                    Stepper("Connection timeout: \(connection.effectiveConnectionTimeout) seconds",
-                            value: optionalIntBinding(\FTPConnection.connectionTimeout, default: 15), in: 3...120)
-                    Stepper("Transfer timeout: \(connection.effectiveTransferTimeout) seconds",
-                            value: optionalIntBinding(\FTPConnection.transferTimeout, default: 600),
-                            in: 30...86400, step: 30)
-                }
-
-                if let validationMessage {
-                    Label(validationMessage, systemImage: isSaving ? "network" : "exclamationmark.triangle.fill")
-                        .foregroundStyle(isSaving ? Color.secondary : Color.red)
-                        .textSelection(.enabled)
-                }
-            }
-            .formStyle(.grouped)
-
-            Divider()
-            HStack {
-                Spacer()
-                Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction).disabled(isSaving)
-                Button { save() } label: {
-                    if isSaving { ProgressView().controlSize(.small) } else { Text("Test & Save") }
-                }
-                .buttonStyle(.borderedProminent).keyboardShortcut(.defaultAction).disabled(isSaving)
-            }
-            .padding(20)
-        }
-        .frame(width: 590, height: 720)
-    }
-
-    private func save() {
-        connection.host = connection.host.trimmingCharacters(in: .whitespacesAndNewlines)
-        connection.name = connection.name.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !connection.host.isEmpty else { validationMessage = "Hostname is required."; return }
-        guard !connection.host.contains(where: { $0.isWhitespace || "/?#@".contains($0) }) else {
-            validationMessage = "Enter a hostname without a scheme, path, or spaces."
-            return
-        }
-        guard !connection.name.isEmpty else { validationMessage = "Display name is required."; return }
-        guard (1...65535).contains(connection.port) else { validationMessage = "Port must be between 1 and 65535."; return }
-        isSaving = true
-        validationMessage = "Testing \(connection.protocolTitle) connection…"
-        Task {
-            do {
-                try await onSave(connection, password)
-                dismiss()
-            } catch {
-                validationMessage = error.localizedDescription
-                isSaving = false
-            }
-        }
-    }
-
-    private var protocolBinding: Binding<RemoteProtocol> {
-        Binding(get: { connection.remoteProtocol }, set: { newValue in
-            let oldValue = connection.remoteProtocol
-            if connection.port == oldValue.defaultPort { connection.port = newValue.defaultPort }
-            if newValue == .sftp && connection.username == "anonymous" { connection.username = "" }
-            connection.protocolKind = newValue
-        })
-    }
-
-    private func optionalStringBinding(_ keyPath: WritableKeyPath<FTPConnection, String?>) -> Binding<String> {
-        Binding(get: { connection[keyPath: keyPath] ?? "" }, set: { connection[keyPath: keyPath] = $0 })
-    }
-
-    private func optionalBoolBinding(_ keyPath: WritableKeyPath<FTPConnection, Bool?>, default defaultValue: Bool) -> Binding<Bool> {
-        Binding(get: { connection[keyPath: keyPath] ?? defaultValue }, set: { connection[keyPath: keyPath] = $0 })
-    }
-
-    private func optionalIntBinding(_ keyPath: WritableKeyPath<FTPConnection, Int?>, default defaultValue: Int) -> Binding<Int> {
-        Binding(get: { connection[keyPath: keyPath] ?? defaultValue }, set: { connection[keyPath: keyPath] = $0 })
-    }
-}
-
 #Preview {
     ContentView().environmentObject(ConnectionStore()).environmentObject(MountController())
-}
-
-
-private struct FTPCommandLogView: View {
-    let connectionID: UUID
-    @State private var records: [FTPCommandRecord] = []
-    @State private var filter = ""
-    @State private var selection: UUID?
-
-    private var filteredRecords: [FTPCommandRecord] {
-        records.filter { $0.matches(filter) }
-    }
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack {
-                Text("FTP commands").font(.headline)
-                TextField("Filter commands or responses", text: $filter)
-                    .textFieldStyle(.roundedBorder)
-                    .accessibilityLabel("Filter commands or responses")
-                Button("Clear Commands") {
-                    FTPCommandLogStore.shared.clear(connectionID: connectionID)
-                    records = []
-                    selection = nil
-                }
-                .disabled(records.isEmpty)
-            }
-            .controlSize(.small)
-            Text("\(filteredRecords.count) of \(records.count) commands · This session · Latest first")
-                .font(.caption).foregroundStyle(.secondary)
-            if records.isEmpty {
-                ContentUnavailableView("No FTP Commands Yet", systemImage: "terminal",
-                                       description: Text("FTP and FTPS commands appear here as they run."))
-            } else {
-                HSplitView {
-                    List(selection: $selection) {
-                        ForEach(filteredRecords) { record in
-                            HStack(spacing: 8) {
-                                Text(record.timestamp, style: .time)
-                                    .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
-                                Text(record.command).font(.system(.callout, design: .monospaced))
-                                    .lineLimit(1).truncationMode(.middle)
-                            }
-                            .help(record.command)
-                            .listRowInsets(EdgeInsets(top: 3, leading: 6, bottom: 3, trailing: 6))
-                            .tag(record.id)
-                        }
-                    }
-                    .listStyle(.plain)
-                    .environment(\.defaultMinListRowHeight, 24)
-                    .overlay {
-                        if filteredRecords.isEmpty { Text("No matching commands").foregroundStyle(.secondary) }
-                    }
-                    .frame(minWidth: 180)
-                    ScrollView {
-                        VStack(alignment: .leading, spacing: 8) {
-                            if let record = filteredRecords.first(where: { $0.id == selection }) {
-                                Text(record.command).font(.system(.body, design: .monospaced).bold())
-                                Text("Server response").font(.headline)
-                                Text(record.response.isEmpty ? "No response received yet." : record.response)
-                                    .font(.system(.body, design: .monospaced))
-                            } else {
-                                Text("Select a command to view its response.").foregroundStyle(.secondary)
-                            }
-                        }
-                        .textSelection(.enabled)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding()
-                    }
-                    .frame(minWidth: 220)
-                }
-                .frame(height: 320)
-            }
-        }
-        .task(id: connectionID) {
-            while !Task.isCancelled {
-                records = FTPCommandLogStore.shared.records(for: connectionID)
-                do { try await Task.sleep(for: .milliseconds(250)) }
-                catch { break }
-            }
-        }
-    }
 }

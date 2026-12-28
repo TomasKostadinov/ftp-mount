@@ -16,6 +16,14 @@ final class ListingParserTests: XCTestCase {
         XCTAssertEqual(iis.map(\.name), ["Windows Folder", "file.bin"])
     }
 
+    func testListMetadataIncludesModificationTimeForSameSizeChanges() throws {
+        let unix = try client.parseLIST("-rw-r--r-- 1 user group 12 Sep 15 2025 a.txt\n-rw-r--r-- 1 user group 12 Sep 16 2025 b.txt\n")
+        XCTAssertNotNil(unix[0].modified)
+        XCTAssertNotEqual(unix[0].modified, unix[1].modified)
+        let iis = try client.parseLIST("09-15-26  11:42AM 123 file.bin\r\n")
+        XCTAssertNotNil(iis[0].modified)
+    }
+
     func testUnsafeNamesAreIgnoredAndMalformedListingsThrow() throws {
         XCTAssertTrue(client.parseMLSD("type=file;size=1; ../escape\r\n").isEmpty)
         XCTAssertThrowsError(try client.parseLIST("this is not a directory listing"))

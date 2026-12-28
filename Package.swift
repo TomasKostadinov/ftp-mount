@@ -16,13 +16,19 @@ let package = Package(
             name: "FTPMountCore",
             path: "FTPMount",
             exclude: [
-                "Assets.xcassets", "ContentView.swift", "FTPMount.entitlements", "FTPMountApp.swift",
-                "MountController.swift", "TransferNotifier.swift"
+                "Assets.xcassets", "ContentView.swift", "ConnectionEditor.swift", "FTPMount.entitlements", "FTPMountApp.swift",
+                "LegacyMountController.swift", "TransferNotifier.swift", "FTPCommandLogView.swift"
             ],
             sources: [
+                "BoundedWork.swift",
+                "CommandLogLayout.swift",
                 "ConnectionStore.swift",
                 "FTPClient.swift",
                 "FTPCommandLog.swift",
+                "ProviderBackend.swift",
+                "ProviderShared.swift",
+                "ProviderDomainManager.swift",
+                "MountController.swift",
                 "FTPConnection.swift",
                 "FTPSyncEngine.swift",
                 "FileZillaImporter.swift",

@@ -80,11 +80,22 @@ enum MountState: Equatable {
         return false
     }
 
+    func secondaryDetail(activity: String?) -> String? {
+        let detail: String
+        switch self {
+        case .mounted(let url): detail = activity ?? url.path
+        case .syncing: return nil
+        case .failed: detail = "The last operation did not complete."
+        case .unmounted: detail = activity ?? "Ready to connect as a Finder location."
+        }
+        return detail.isEmpty || detail == label ? nil : detail
+    }
+
     var label: String {
         switch self {
-        case .unmounted: "Not mounted"
+        case .unmounted: "Disconnected"
         case .syncing(let message): message
-        case .mounted: "Mounted"
+        case .mounted: "Connected"
         case .failed: "Needs attention"
         }
     }

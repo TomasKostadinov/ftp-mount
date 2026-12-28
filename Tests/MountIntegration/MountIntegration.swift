@@ -24,7 +24,7 @@ struct MountIntegration {
         connection.transferTimeout = 30
         try KeychainStore.setPassword("ftppass", for: connection.id)
 
-        let controller = MountController(historyRootURL: scratch.appendingPathComponent("Logs"),
+        let controller = LegacyMountController(historyRootURL: scratch.appendingPathComponent("Logs"),
                                          applicationSupportURL: scratch,
                                          openInFinder: false)
         let fileName = "mount-\(connection.id.uuidString).txt"

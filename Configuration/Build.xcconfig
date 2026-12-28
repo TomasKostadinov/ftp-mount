@@ -3,3 +3,14 @@ ARCHS = arm64
 MACOSX_DEPLOYMENT_TARGET = 27.0
 DEAD_CODE_STRIPPING = YES
 STRIP_INSTALLED_PRODUCT = YES
+// Authorize the shared group in both macOS provisioning profiles.
+REGISTER_APP_GROUPS = YES
+
+// Ad-hoc builds compile locally. Finder registration requires an Apple signing team.
+// Keep checkout builds unsigned so Xcode Build works without a developer identity.
+// Signing.xcconfig overrides this for runnable File Provider builds.
+CODE_SIGNING_ALLOWED = NO
+FTP_SIGN_IDENTITY = -
+FTP_SIGN_STYLE = Manual
+FTP_DEVELOPMENT_TEAM =
+#include? "Signing.xcconfig"

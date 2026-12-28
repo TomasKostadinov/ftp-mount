@@ -3,6 +3,45 @@ import XCTest
 @testable import FTPMountCore
 
 final class FTPCommandLogTests: XCTestCase {
+    func testCommandFilterCombinesExactVerbAndReplySearch() {
+        let store = FTPCommandLogStore()
+        let connection = UUID()
+        let transcript = FTPCommandTranscript(connectionID: connection, password: "", store: store)
+        transcript.receive(Data("""
+            > LIST retr-folder
+            < 226 Transfer complete
+            > RETR report.txt
+            < 150 Opening
+            < 226 Transfer complete
+            > RETR missing.txt
+            < 550 File not found
+
+            """.utf8))
+
+        let results = store.records(for: connection, filter: "  COMPLETE ", verb: "RETR")
+        XCTAssertEqual(results.map(\.command), ["RETR report.txt"])
+        XCTAssertEqual(results.first?.response, "150 Opening\n226 Transfer complete")
+        XCTAssertEqual(results.first?.replyCode, "226")
+        XCTAssertEqual(store.records(for: connection, verb: "RETR").map(\.replyCode), ["550", "226"])
+    }
+
+    func testExtensionCommandJournalIsReadableByAppAndClearDoesNotResurrectReplies() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let writer = FTPCommandLogStore()
+        let reader = FTPCommandLogStore()
+        writer.configurePersistence(root: root)
+        reader.configurePersistence(root: root)
+        let connection = UUID()
+        let transcript = FTPCommandTranscript(connectionID: connection, password: "secret", store: writer)
+        transcript.receive(Data("> PASS secret\r\n< 230 OK\r\n".utf8))
+        XCTAssertEqual(reader.records(for: connection).first?.command, "PASS [REDACTED]")
+        XCTAssertEqual(reader.records(for: connection).first?.response, "230 OK")
+        reader.clear(connectionID: connection)
+        transcript.receive(Data("< 221 Bye\r\n".utf8))
+        XCTAssertTrue(reader.records(for: connection).isEmpty)
+    }
+
     func testPairsChunkedCommandsWithMultilineAndTransferReplies() {
         let store = FTPCommandLogStore()
         let connection = UUID()

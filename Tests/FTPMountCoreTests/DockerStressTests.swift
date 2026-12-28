@@ -4,6 +4,119 @@ import XCTest
 @testable import FTPMountCore
 
 final class DockerStressTests: XCTestCase {
+    func testFTPProviderWideSelectiveBrowse() async throws { try await providerWideBrowse(.ftp) }
+    func testSFTPProviderWideSelectiveBrowse() async throws { try await providerWideBrowse(.sftp) }
+    func testFTPProviderDeepBrowse() async throws { try await providerDeepBrowse(.ftp) }
+    func testSFTPProviderDeepBrowse() async throws { try await providerDeepBrowse(.sftp) }
+    func testFTPProvider512MiBTransfer() async throws { try await providerLargeTransfer(.ftp) }
+    func testSFTPProvider512MiBTransfer() async throws { try await providerLargeTransfer(.sftp) }
+
+    private func providerWideBrowse(_ kind: RemoteProtocol) async throws {
+        var settings = try connection(kind)
+        settings.remotePath = kind == .sftp ? "/data/provider-scale" : "/provider-scale"
+        let client = RemoteClient(connection: settings, password: "ftppass")
+        let scratch = try scratchDirectory()
+        defer { try? FileManager.default.removeItem(at: scratch) }
+        let state = scratch.appendingPathComponent("metadata.json")
+        let backend = try ProviderBackend(connection: settings, remote: client, stateURL: state)
+        let root = try await backend.children(of: ProviderItem.rootID)
+        let huge = try XCTUnwrap(root.first { $0.name == "over-5-gib.bin" })
+        XCTAssertEqual(huge.size, 5_368_709_137)
+        let fanout = try XCTUnwrap(root.first { $0.name == "fanout" })
+        let folders = try await backend.children(of: fanout.id)
+        XCTAssertEqual(Set(folders.map(\.name)), Set((0..<4_096).map { "branch\($0)" }))
+        let browseSet = Set(["branch0", "branch47", "branch101", "branch4095"])
+        var leaves: [ProviderItem] = []
+        for folder in folders where browseSet.contains(folder.name) {
+            let children = try await backend.children(of: folder.id)
+            XCTAssertEqual(children.map(\.name), ["leaf.txt"])
+            leaves += children
+        }
+        XCTAssertEqual(leaves.count, 4)
+        let restarted = try ProviderBackend(connection: settings, remote: client, stateURL: state)
+        let anchor = await restarted.anchor
+        try await restarted.refreshWorkingSet()
+        let changes = try await restarted.changes(since: anchor)
+        XCTAssertTrue(changes.updated.isEmpty)
+        XCTAssertTrue(changes.deleted.isEmpty)
+        let visible = await restarted.workingSet()
+        XCTAssertEqual(Set(visible.map(\.id)), Set((root + folders + leaves).map(\.id)))
+        await client.close()
+    }
+
+    private func providerDeepBrowse(_ kind: RemoteProtocol) async throws {
+        var settings = try connection(kind)
+        settings.remotePath += "/deep"
+        let client = RemoteClient(connection: settings, password: "ftppass")
+        let backend = try ProviderBackend(connection: settings, remote: client)
+        var folderID = ProviderItem.rootID
+        for _ in 0..<128 {
+            let children = try await backend.children(of: folderID)
+            XCTAssertEqual(children.map(\.name), ["d"])
+            let child = try XCTUnwrap(children.first)
+            XCTAssertTrue(child.isDirectory)
+            folderID = child.id
+        }
+        let children = try await backend.children(of: folderID)
+        XCTAssertEqual(children.map(\.name), ["leaf.txt"])
+        let leaf = try XCTUnwrap(children.first)
+        let scratch = try scratchDirectory()
+        defer { try? FileManager.default.removeItem(at: scratch) }
+        let destination = scratch.appendingPathComponent("leaf.txt")
+        _ = try await backend.fetch(leaf.id, version: leaf.contentVersion, to: destination)
+        XCTAssertEqual(try String(contentsOf: destination, encoding: .utf8), "deep payload\n")
+        await client.close()
+    }
+
+    private func providerLargeTransfer(_ kind: RemoteProtocol) async throws {
+        let settings = try connection(kind)
+        let client = RemoteClient(connection: settings, password: "ftppass")
+        let backend = try ProviderBackend(connection: settings, remote: client)
+        let scratch = try scratchDirectory()
+        defer { try? FileManager.default.removeItem(at: scratch) }
+        let source = scratch.appendingPathComponent("source.bin")
+        let destination = scratch.appendingPathComponent("download.bin")
+        try writeLargeFile(source, mebibytes: 512)
+        let name = "provider-large-\(UUID().uuidString).bin"
+        let created = try await backend.create(parentID: ProviderItem.rootID, name: name,
+                                               directory: false, contents: source, requestID: UUID().uuidString)
+        XCTAssertEqual(created.size, 536_870_912)
+        let moved = try await backend.modify(created.id, baseVersion: created.contentVersion,
+                                             parentID: nil, name: name + ".moved", contents: nil)
+        XCTAssertEqual(moved.id, created.id)
+        _ = try await backend.fetch(moved.id, version: moved.contentVersion, to: destination)
+        XCTAssertEqual(try digest(source), try digest(destination))
+        try await backend.delete(moved.id, baseVersion: moved.contentVersion, recursive: false)
+        let remaining = try await backend.children(of: ProviderItem.rootID, refresh: true)
+        XCTAssertFalse(remaining.contains { $0.id == moved.id || $0.name == moved.name })
+        await client.close()
+    }
+
+    func testOnDemandProviderIndexesLargeFolderWithoutHydratingOrCrawling() async throws {
+        for kind in [RemoteProtocol.ftp, .sftp] {
+            let connection = try connection(kind)
+            let client = RemoteClient(connection: connection, password: "ftppass")
+            let backend = try ProviderBackend(connection: connection, remote: client)
+            let started = ContinuousClock.now
+            let root = try await backend.children(of: ProviderItem.rootID)
+            XCTAssertEqual(Set(root.map(\.name)), ["flat", "wide", "deep"])
+            let flat = try XCTUnwrap(root.first { $0.name == "flat" })
+            let items = try await backend.children(of: flat.id)
+            XCTAssertEqual(items.count, 10_000)
+            XCTAssertEqual(items.first { $0.name == "file9999.txt" }?.size, 13)
+            let cachedNames = await backend.workingSet().map(\.name)
+            XCTAssertEqual(cachedNames.count, 10_003)
+            XCTAssertFalse(cachedNames.contains("branch0"))
+            let anchor = await backend.anchor
+            try await backend.refreshWorkingSet()
+            let changes = try await backend.changes(since: anchor)
+            XCTAssertTrue(changes.updated.isEmpty)
+            XCTAssertTrue(changes.deleted.isEmpty)
+            print("On-demand \(kind) browse and refresh of 10,000 files: \(started.duration(to: .now))")
+            await client.close()
+        }
+    }
+
     func testFTPLargeFileRoundTrip() async throws { try await largeRoundTrip(.ftp) }
     func testSFTPLargeFileRoundTrip() async throws { try await largeRoundTrip(.sftp) }
     func testFTPWideDeepAndHugeFolders() async throws { try await largeTree(.ftp) }
@@ -132,12 +245,16 @@ final class DockerStressTests: XCTestCase {
         return url
     }
 
-    private func writeLargeFile(_ url: URL) throws {
+    private func writeLargeFile(_ url: URL, mebibytes: Int = 128) throws {
         FileManager.default.createFile(atPath: url.path, contents: nil)
         let file = try FileHandle(forWritingTo: url)
         defer { try? file.close() }
-        let block = Data((0..<(1024 * 1024)).map { UInt8(truncatingIfNeeded: $0) })
-        for _ in 0..<128 { try file.write(contentsOf: block) }
+        var block = Data((0..<(1024 * 1024)).map { UInt8(truncatingIfNeeded: $0) })
+        for chunk in 0..<mebibytes {
+            block[0] = UInt8(truncatingIfNeeded: chunk)
+            block[1] = UInt8(truncatingIfNeeded: chunk >> 8)
+            try file.write(contentsOf: block)
+        }
     }
 
     private func digest(_ url: URL) throws -> SHA256.Digest {

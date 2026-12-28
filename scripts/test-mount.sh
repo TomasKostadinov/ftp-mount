@@ -13,13 +13,14 @@ xcrun swiftc \
   FTPMount/FTPCommandLog.swift \
   FTPMount/RemoteClient.swift \
   FTPMount/RemoteTreeIndexer.swift \
+  FTPMount/BoundedWork.swift \
   FTPMount/TransferRecord.swift \
   FTPMount/TransferHistoryStore.swift \
   FTPMount/TransferNotificationDecision.swift \
   FTPMount/FTPSyncEngine.swift \
   FTPMount/KeychainStore.swift \
   FTPMount/TransferNotifier.swift \
-  FTPMount/MountController.swift \
+  FTPMount/LegacyMountController.swift \
   Tests/MountIntegration/MountIntegration.swift \
   -o .context/mount-integration-test
 

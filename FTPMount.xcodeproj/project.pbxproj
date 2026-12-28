@@ -6,23 +6,95 @@
 	objectVersion = 77;
 	objects = {
 
+/* Begin PBXBuildFile section */
+		F1000000000000000000000A /* FTPMountProvider.appex in Embed App Extensions */ = {isa = PBXBuildFile; fileRef = F10000000000000000000002 /* FTPMountProvider.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		F30000000000000000000000 /* FTPMount/FTPConnection.swift in Sources */ = {isa = PBXBuildFile; fileRef = F20000000000000000000000 /* FTPMount/FTPConnection.swift */; };
+		F30000000000000000000001 /* FTPMount/FTPClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = F20000000000000000000001 /* FTPMount/FTPClient.swift */; };
+		F30000000000000000000002 /* FTPMount/FTPCommandLog.swift in Sources */ = {isa = PBXBuildFile; fileRef = F20000000000000000000002 /* FTPMount/FTPCommandLog.swift */; };
+		F30000000000000000000003 /* FTPMount/RemoteClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = F20000000000000000000003 /* FTPMount/RemoteClient.swift */; };
+		F30000000000000000000004 /* FTPMount/ProcessRunner.swift in Sources */ = {isa = PBXBuildFile; fileRef = F20000000000000000000004 /* FTPMount/ProcessRunner.swift */; };
+		F30000000000000000000005 /* FTPMount/TransferRecord.swift in Sources */ = {isa = PBXBuildFile; fileRef = F20000000000000000000005 /* FTPMount/TransferRecord.swift */; };
+		F30000000000000000000006 /* FTPMount/ProviderBackend.swift in Sources */ = {isa = PBXBuildFile; fileRef = F20000000000000000000006 /* FTPMount/ProviderBackend.swift */; };
+		F30000000000000000000007 /* FTPMount/ProviderShared.swift in Sources */ = {isa = PBXBuildFile; fileRef = F20000000000000000000007 /* FTPMount/ProviderShared.swift */; };
+		F30000000000000000000008 /* FTPMount/BoundedWork.swift in Sources */ = {isa = PBXBuildFile; fileRef = F20000000000000000000008 /* FTPMount/BoundedWork.swift */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXContainerItemProxy section */
+		F1000000000000000000000B /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = D3BA95662D9D74FC00FAF4A2 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = F10000000000000000000001;
+			remoteInfo = FTPMountProvider;
+		};
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXCopyFilesBuildPhase section */
+		F10000000000000000000009 /* Embed App Extensions */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 13;
+			files = (
+				F1000000000000000000000A /* FTPMountProvider.appex in Embed App Extensions */,
+			);
+			name = "Embed App Extensions";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXCopyFilesBuildPhase section */
+
 /* Begin PBXFileReference section */
 		00B0E1AF6A384C132E16037B /* README.md */ = {isa = PBXFileReference; lastKnownFileType = net.daringfireball.markdown; path = README.md; sourceTree = "<group>"; };
 		5BABA0E0E129553F626097AC /* Build.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; name = Build.xcconfig; path = Configuration/Build.xcconfig; sourceTree = "<group>"; };
 		D3BA956E2D9D74FC00FAF4A2 /* FTPMount.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = FTPMount.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		D6F6ABACB66D801BACAE8B33 /* LICENSE.txt */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text; path = LICENSE.txt; sourceTree = "<group>"; };
+		F10000000000000000000002 /* FTPMountProvider.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; path = FTPMountProvider.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+		F20000000000000000000000 /* FTPMount/FTPConnection.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FTPMount/FTPConnection.swift; sourceTree = SOURCE_ROOT; };
+		F20000000000000000000001 /* FTPMount/FTPClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FTPMount/FTPClient.swift; sourceTree = SOURCE_ROOT; };
+		F20000000000000000000002 /* FTPMount/FTPCommandLog.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FTPMount/FTPCommandLog.swift; sourceTree = SOURCE_ROOT; };
+		F20000000000000000000003 /* FTPMount/RemoteClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FTPMount/RemoteClient.swift; sourceTree = SOURCE_ROOT; };
+		F20000000000000000000004 /* FTPMount/ProcessRunner.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FTPMount/ProcessRunner.swift; sourceTree = SOURCE_ROOT; };
+		F20000000000000000000005 /* FTPMount/TransferRecord.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FTPMount/TransferRecord.swift; sourceTree = SOURCE_ROOT; };
+		F20000000000000000000006 /* FTPMount/ProviderBackend.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FTPMount/ProviderBackend.swift; sourceTree = SOURCE_ROOT; };
+		F20000000000000000000007 /* FTPMount/ProviderShared.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FTPMount/ProviderShared.swift; sourceTree = SOURCE_ROOT; };
+		F20000000000000000000008 /* FTPMount/BoundedWork.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FTPMount/BoundedWork.swift; sourceTree = SOURCE_ROOT; };
 /* End PBXFileReference section */
+
+/* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
+		F40000000000000000000001 /* Legacy sync test sources */ = {
+			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+			membershipExceptions = (
+				FTPSyncEngine.swift,
+				LegacyMountController.swift,
+				RemoteTreeIndexer.swift,
+			);
+			target = D3BA956D2D9D74FC00FAF4A2 /* FTPMount */;
+		};
+/* End PBXFileSystemSynchronizedBuildFileExceptionSet section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
 		D3BA95702D9D74FC00FAF4A2 /* FTPMount */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
+			exceptions = (F40000000000000000000001 /* Legacy sync test sources */, );
 			path = FTPMount;
+			sourceTree = "<group>";
+		};
+		F10000000000000000000003 /* FileProviderExtension */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = FileProviderExtension;
 			sourceTree = "<group>";
 		};
 /* End PBXFileSystemSynchronizedRootGroup section */
 
 /* Begin PBXFrameworksBuildPhase section */
 		D3BA956B2D9D74FC00FAF4A2 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		F10000000000000000000005 /* Frameworks */ = {
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
@@ -45,6 +117,15 @@
 			children = (
 				00B0E1AF6A384C132E16037B /* README.md */,
 				D3BA95702D9D74FC00FAF4A2 /* FTPMount */,
+				F10000000000000000000003 /* FileProviderExtension */,
+				F20000000000000000000000 /* FTPMount/FTPConnection.swift */,
+				F20000000000000000000001 /* FTPMount/FTPClient.swift */,
+				F20000000000000000000002 /* FTPMount/FTPCommandLog.swift */,
+				F20000000000000000000003 /* FTPMount/RemoteClient.swift */,
+				F20000000000000000000004 /* FTPMount/ProcessRunner.swift */,
+				F20000000000000000000005 /* FTPMount/TransferRecord.swift */,
+				F20000000000000000000006 /* FTPMount/ProviderBackend.swift */,
+				F20000000000000000000007 /* FTPMount/ProviderShared.swift */,
 				D3BA956F2D9D74FC00FAF4A2 /* Products */,
 				18E16B002D6BA8B1C6A8F409 /* Configuration */,
 				DD33ECF39CC0EC7CAE4523D0 /* LICENSE */,
@@ -55,6 +136,7 @@
 			isa = PBXGroup;
 			children = (
 				D3BA956E2D9D74FC00FAF4A2 /* FTPMount.app */,
+				F10000000000000000000002 /* FTPMountProvider.appex */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -78,10 +160,12 @@
 				D3BA956A2D9D74FC00FAF4A2 /* Sources */,
 				D3BA956B2D9D74FC00FAF4A2 /* Frameworks */,
 				D3BA956C2D9D74FC00FAF4A2 /* Resources */,
+				F10000000000000000000009 /* Embed App Extensions */,
 			);
 			buildRules = (
 			);
 			dependencies = (
+				F1000000000000000000000C /* PBXTargetDependency */,
 			);
 			fileSystemSynchronizedGroups = (
 				D3BA95702D9D74FC00FAF4A2 /* FTPMount */,
@@ -90,6 +174,25 @@
 			productName = FTPMount;
 			productReference = D3BA956E2D9D74FC00FAF4A2 /* FTPMount.app */;
 			productType = "com.apple.product-type.application";
+		};
+		F10000000000000000000001 /* FTPMountProvider */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = F10000000000000000000006 /* Build configuration list for PBXNativeTarget "FTPMountProvider" */;
+			buildPhases = (
+				F10000000000000000000004 /* Sources */,
+				F10000000000000000000005 /* Frameworks */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			fileSystemSynchronizedGroups = (
+				F10000000000000000000003 /* FileProviderExtension */,
+			);
+			name = FTPMountProvider;
+			productName = FTPMountProvider;
+			productReference = F10000000000000000000002 /* FTPMountProvider.appex */;
+			productType = "com.apple.product-type.app-extension";
 		};
 /* End PBXNativeTarget section */
 
@@ -120,6 +223,7 @@
 			projectDirPath = "";
 			projectRoot = "";
 			targets = (
+				F10000000000000000000001 /* FTPMountProvider */,
 				D3BA956D2D9D74FC00FAF4A2 /* FTPMount */,
 			);
 		};
@@ -143,7 +247,31 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		F10000000000000000000004 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				F30000000000000000000000 /* FTPMount/FTPConnection.swift in Sources */,
+				F30000000000000000000001 /* FTPMount/FTPClient.swift in Sources */,
+				F30000000000000000000002 /* FTPMount/FTPCommandLog.swift in Sources */,
+				F30000000000000000000003 /* FTPMount/RemoteClient.swift in Sources */,
+				F30000000000000000000004 /* FTPMount/ProcessRunner.swift in Sources */,
+				F30000000000000000000005 /* FTPMount/TransferRecord.swift in Sources */,
+				F30000000000000000000006 /* FTPMount/ProviderBackend.swift in Sources */,
+				F30000000000000000000007 /* FTPMount/ProviderShared.swift in Sources */,
+				F30000000000000000000008 /* FTPMount/BoundedWork.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		F1000000000000000000000C /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = F10000000000000000000001 /* FTPMountProvider */;
+			targetProxy = F1000000000000000000000B /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
 
 /* Begin XCBuildConfiguration section */
 		D3BA95782D9D74FD00FAF4A2 /* Debug */ = {
@@ -271,16 +399,17 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CODE_SIGN_ENTITLEMENTS = FTPMount/FTPMount.entitlements;
-				CODE_SIGN_IDENTITY = "-";
-				CODE_SIGN_STYLE = Manual;
+				CODE_SIGN_IDENTITY = "$(FTP_SIGN_IDENTITY)";
+				CODE_SIGN_STYLE = "$(FTP_SIGN_STYLE)";
 				COMBINE_HIDPI_IMAGES = YES;
 				CURRENT_PROJECT_VERSION = 1;
-				DEVELOPMENT_TEAM = "";
+				DEVELOPMENT_TEAM = "$(FTP_DEVELOPMENT_TEAM)";
 				ENABLE_PREVIEWS = YES;
 				ENABLE_USER_SCRIPT_SANDBOXING = YES;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_KEY_CFBundleDisplayName = "FTP Mount";
 				INFOPLIST_KEY_NSHumanReadableCopyright = "";
+				INFOPLIST_KEY_ProviderKeychainAccessGroup = "$(AppIdentifierPrefix)com.ftpmount.shared";
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/../Frameworks",
@@ -301,16 +430,17 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CODE_SIGN_ENTITLEMENTS = FTPMount/FTPMount.entitlements;
-				CODE_SIGN_IDENTITY = "-";
-				CODE_SIGN_STYLE = Manual;
+				CODE_SIGN_IDENTITY = "$(FTP_SIGN_IDENTITY)";
+				CODE_SIGN_STYLE = "$(FTP_SIGN_STYLE)";
 				COMBINE_HIDPI_IMAGES = YES;
 				CURRENT_PROJECT_VERSION = 1;
-				DEVELOPMENT_TEAM = "";
+				DEVELOPMENT_TEAM = "$(FTP_DEVELOPMENT_TEAM)";
 				ENABLE_PREVIEWS = YES;
 				ENABLE_USER_SCRIPT_SANDBOXING = YES;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_KEY_CFBundleDisplayName = "FTP Mount";
 				INFOPLIST_KEY_NSHumanReadableCopyright = "";
+				INFOPLIST_KEY_ProviderKeychainAccessGroup = "$(AppIdentifierPrefix)com.ftpmount.shared";
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/../Frameworks",
@@ -320,6 +450,58 @@
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				PROVISIONING_PROFILE_SPECIFIER = "";
 				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 5.0;
+			};
+			name = Release;
+		};
+		F10000000000000000000007 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = 5BABA0E0E129553F626097AC /* Build.xcconfig */;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_ENTITLEMENTS = FileProviderExtension/Provider.entitlements;
+				CODE_SIGN_IDENTITY = "$(FTP_SIGN_IDENTITY)";
+				CODE_SIGN_STYLE = "$(FTP_SIGN_STYLE)";
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = "$(FTP_DEVELOPMENT_TEAM)";
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = FileProviderExtension/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+					"@executable_path/../../../../Frameworks",
+				);
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.ftpmount.app.provider;
+				PRODUCT_NAME = FTPMountProvider;
+				PROVISIONING_PROFILE_SPECIFIER = "";
+				SKIP_INSTALL = YES;
+				SWIFT_VERSION = 5.0;
+			};
+			name = Debug;
+		};
+		F10000000000000000000008 /* Release */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = 5BABA0E0E129553F626097AC /* Build.xcconfig */;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_ENTITLEMENTS = FileProviderExtension/Provider.entitlements;
+				CODE_SIGN_IDENTITY = "$(FTP_SIGN_IDENTITY)";
+				CODE_SIGN_STYLE = "$(FTP_SIGN_STYLE)";
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = "$(FTP_DEVELOPMENT_TEAM)";
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = FileProviderExtension/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+					"@executable_path/../../../../Frameworks",
+				);
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.ftpmount.app.provider;
+				PRODUCT_NAME = FTPMountProvider;
+				PROVISIONING_PROFILE_SPECIFIER = "";
+				SKIP_INSTALL = YES;
 				SWIFT_VERSION = 5.0;
 			};
 			name = Release;
@@ -341,6 +523,15 @@
 			buildConfigurations = (
 				D3BA957B2D9D74FD00FAF4A2 /* Debug */,
 				D3BA957C2D9D74FD00FAF4A2 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		F10000000000000000000006 /* Build configuration list for PBXNativeTarget "FTPMountProvider" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				F10000000000000000000007 /* Debug */,
+				F10000000000000000000008 /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;

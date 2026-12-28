@@ -1,4 +1,4 @@
-# Development workflow
+# Contributing
 
 Use test-driven development for all behavior changes in this repository:
 
@@ -8,4 +8,4 @@ Use test-driven development for all behavior changes in this repository:
 4. Run the focused test, then the full unit and integration suites.
 5. Refactor only while the suite remains green.
 
-Do not weaken, skip, or delete a failing test merely to obtain a green build. Bug fixes must include a regression test. Use `scripts/test-unit.sh` for fast tests and `scripts/test-integration.sh` for the Docker protocol matrix plus the native macOS mount lifecycle.
+Bug fixes need a regression test. Keep failing tests intact while fixing the underlying behavior. Run `scripts/test-unit.sh` for fast feedback and `scripts/test-integration.sh` for the Docker protocol matrix and legacy mount regression. See [Testing](TESTING.md) for the stress suite.

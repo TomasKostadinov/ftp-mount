@@ -15,6 +15,20 @@ final class ConnectionTests: XCTestCase {
         XCTAssertEqual(connection.effectiveTransferTimeout, 3)
     }
 
+    func testStatusDetailDoesNotRepeatPrimaryLabel() {
+        let message = "Indexing: 210 folders scanned · 2184 items · 45 folders remaining"
+        let state = MountState.syncing(message)
+        XCTAssertEqual(state.label, message)
+        XCTAssertNil(state.secondaryDetail(activity: message))
+        XCTAssertNil(MountState.mounted(URL(fileURLWithPath: "/Volumes/Test")).secondaryDetail(activity: "Connected"))
+        XCTAssertEqual(MountState.mounted(URL(fileURLWithPath: "/Volumes/Test")).secondaryDetail(activity: "Up to date"), "Up to date")
+        XCTAssertEqual(MountState.mounted(URL(fileURLWithPath: "/Volumes/Test")).secondaryDetail(activity: nil), "/Volumes/Test")
+        XCTAssertEqual(MountState.unmounted.label, "Disconnected")
+        XCTAssertEqual(MountState.mounted(URL(fileURLWithPath: "/tmp/Test")).label, "Connected")
+        XCTAssertEqual(MountState.unmounted.secondaryDetail(activity: nil), "Ready to connect as a Finder location.")
+        XCTAssertEqual(MountState.failed("Error").secondaryDetail(activity: nil), "The last operation did not complete.")
+    }
+
     func testSafeVolumeName() {
         var connection = FTPConnection()
         connection.name = " Design/Assets:2026 "

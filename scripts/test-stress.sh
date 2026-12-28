@@ -5,4 +5,4 @@ cd "$repo_dir"
 trap 'docker compose down --volumes --remove-orphans' EXIT
 docker compose up --detach --build --wait
 docker compose exec -T protocol-server sh -s < docker/protocol-server/stress-fixtures.sh
-RUN_STRESS_TESTS=1 swift test --configuration release --filter DockerStressTests
+RUN_STRESS_TESTS=1 swift test --configuration release --filter "${1:-DockerStressTests}"

@@ -180,6 +180,52 @@ final class DockerProtocolIntegrationTests: XCTestCase {
         }
     }
 
+    func testOnDemandProviderAcrossProtocols() async throws {
+        try requireDockerTests()
+        var sftp = baseConnection()
+        sftp.protocolKind = .sftp
+        sftp.port = envPort("SFTP_TEST_PORT", fallback: 2222)
+        sftp.remotePath = "/data"
+        sftp.verifyHostKey = false
+        let connections = [
+            ftpConnection(port: envPort("FTP_TEST_PORT", fallback: 2121), security: .none),
+            ftpConnection(port: envPort("FTP_TEST_PORT", fallback: 2121), security: .explicitTLS),
+            ftpConnection(port: envPort("FTPS_TEST_PORT", fallback: 2990), security: .implicitTLS), sftp
+        ]
+        for connection in connections {
+            let client = RemoteClient(connection: connection, password: password)
+            let backend = try ProviderBackend(connection: connection, remote: client)
+            let folderName = "provider-" + UUID().uuidString
+            let base = connection.normalizedRemotePath == "/" ? "" : connection.normalizedRemotePath
+            let source = temporaryFile(contents: "on demand contents")
+            let download = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+            defer { try? FileManager.default.removeItem(at: source); try? FileManager.default.removeItem(at: download) }
+            do {
+                let folder = try await backend.create(parentID: ProviderItem.rootID, name: folderName, directory: true, contents: nil, requestID: UUID().uuidString)
+                let created = try await backend.create(parentID: folder.id, name: "file.txt", directory: false, contents: source, requestID: UUID().uuidString)
+                let listed = try await backend.children(of: folder.id, refresh: true)
+                XCTAssertEqual(listed.first?.id, created.id)
+                XCTAssertEqual(listed.first?.contentVersion, created.contentVersion, "Created version must match server metadata")
+                _ = try await backend.fetch(created.id, version: created.contentVersion, to: download)
+                XCTAssertEqual(try Data(contentsOf: download), try Data(contentsOf: source))
+                try Data("edited contents".utf8).write(to: source)
+                let edited = try await backend.modify(created.id, baseVersion: created.contentVersion, parentID: nil, name: "renamed.txt", contents: source)
+                XCTAssertEqual(edited.id, created.id)
+                let fresh = try await backend.children(of: folder.id, refresh: true)
+                XCTAssertEqual(fresh.first?.contentVersion, edited.contentVersion, "Uploaded version must match server metadata")
+                try await backend.delete(edited.id, baseVersion: edited.contentVersion, recursive: false)
+                try await backend.delete(folder.id, baseVersion: folder.contentVersion, recursive: true)
+                await client.close()
+            } catch {
+                try? await client.removeFile(path: base + "/" + folderName + "/file.txt")
+                try? await client.removeFile(path: base + "/" + folderName + "/renamed.txt")
+                try? await client.removeDirectory(path: base + "/" + folderName)
+                await client.close()
+                throw error
+            }
+        }
+    }
+
     private func exerciseOperations(connection: FTPConnection) async throws {
         let client = RemoteClient(connection: connection, password: password)
         try await client.test()

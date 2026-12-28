@@ -23,3 +23,15 @@ while [ "$i" -lt 128 ]; do
 done
 printf 'deep payload\n' > "$deep_path/leaf.txt"
 chown -R ftpuser:ftpuser "$fixture_root"
+
+# Separate from the legacy full-tree fixture so selective provider browsing has its own corpus.
+scale_root=/srv/sftp/data/provider-scale
+mkdir -p "$scale_root/fanout"
+truncate -s 5368709137 "$scale_root/over-5-gib.bin"
+i=0
+while [ "$i" -lt 4096 ]; do
+    mkdir -p "$scale_root/fanout/branch$i"
+    printf 'branch-%s\n' "$i" > "$scale_root/fanout/branch$i/leaf.txt"
+    i=$((i + 1))
+done
+chown -R ftpuser:ftpuser "$scale_root"

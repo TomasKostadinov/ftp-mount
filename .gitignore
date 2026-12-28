@@ -1,6 +1,14 @@
 .DS_Store
+.context/
+.swiftpm/
 DerivedData/
 .build/
 build/
+*.xcarchive
+*.p12
+*.provisionprofile
+*.mobileprovision
 *.xcuserstate
 xcuserdata/
+
+Configuration/Signing.xcconfig

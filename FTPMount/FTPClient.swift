@@ -183,6 +183,13 @@ struct FTPClient {
     }
 
     func parseLIST(_ listing: String) throws -> [FTPEntry] {
+        let dated = Self.mlsdFormatter("MMM d yyyy")
+        let recent = Self.mlsdFormatter("MMM d yyyy HH:mm")
+        let windows = Self.mlsdFormatter("MM-dd-yy hh:mma")
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(secondsFromGMT: 0)!
+        let now = Date()
+        let year = calendar.component(.year, from: now)
         var entries: [FTPEntry] = []
         for raw in listing.split(whereSeparator: \Character.isNewline) {
             let line = String(raw).trimmingCharacters(in: .whitespacesAndNewlines)
@@ -192,7 +199,14 @@ struct FTPClient {
                 let name = fields[8...].joined(separator: " ").components(separatedBy: " -> ").first ?? ""
                 guard isSafeName(name) else { continue }
                 let kind: FTPEntry.Kind = marker == "d" ? .directory : (marker == "l" ? .link : .file)
-                entries.append(FTPEntry(name: name, kind: kind, size: UInt64(fields[4]) ?? 0, modified: nil))
+                var modified: Date?
+                if fields[7].contains(":") {
+                    modified = recent.date(from: "\(fields[5]) \(fields[6]) \(year) \(fields[7])")
+                    if let date = modified, date > now.addingTimeInterval(86400) {
+                        modified = calendar.date(byAdding: .year, value: -1, to: date)
+                    }
+                } else { modified = dated.date(from: fields[5...7].joined(separator: " ")) }
+                entries.append(FTPEntry(name: name, kind: kind, size: UInt64(fields[4]) ?? 0, modified: modified))
                 continue
             }
             // Microsoft/IIS format: 09-15-26  11:42AM       <DIR> name
@@ -201,7 +215,8 @@ struct FTPClient {
                 let name = fields[3...].joined(separator: " ")
                 guard isSafeName(name) else { continue }
                 entries.append(FTPEntry(name: name, kind: isDirectory ? .directory : .file,
-                                        size: isDirectory ? 0 : UInt64(fields[2]) ?? 0, modified: nil))
+                                        size: isDirectory ? 0 : UInt64(fields[2]) ?? 0,
+                                        modified: windows.date(from: "\(fields[0]) \(fields[1])")))
                 continue
             }
             throw FTPClientError.malformedListing(line)
