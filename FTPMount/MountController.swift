@@ -27,7 +27,9 @@ final class MountController: ObservableObject {
         if let root = try? ProviderShared.root() { FTPCommandLogStore.shared.configurePersistence(root: root) }
         for connection in saved { connections[connection.id] = connection }
         do {
-            for (id, url) in try await manager.existing() { states[id] = .mounted(url) }
+            for (id, state) in try await manager.existing() where states[id] == nil {
+                states[id] = state
+            }
         } catch { /* No domains yet, or extension not installed. Connect reports the actionable error. */ }
         startLogRefresh()
     }
@@ -65,17 +67,20 @@ final class MountController: ObservableObject {
 
     func cancelMount(_ connection: FTPConnection) { mountingTasks[connection.id]?.cancel() }
 
-    func unmount(_ connection: FTPConnection) async {
-        if let task = mountingTasks[connection.id] { task.cancel(); await task.value }
+    func unmount(_ connection: FTPConnection) async throws -> URL? {
         let prior = state(for: connection)
-        states[connection.id] = .syncing("Finishing pending uploads…")
+        guard prior.isMounted || prior == .disconnectedLocation else { return nil }
+        states[connection.id] = .syncing("Ejecting from Finder…")
         do {
-            try await manager.disconnect(connection)
+            let preserved = try await manager.eject(connection)
             states[connection.id] = .unmounted
-            recentActivity[connection.id] = "Disconnected · Cached files and pending work preserved"
+            recentActivity[connection.id] = preserved.map { "Unsynced files were recovered at \($0.path)" }
+                ?? "Ejected from Finder. The next connection will start with a fresh cache."
+            return preserved
         } catch {
             states[connection.id] = prior
-            recentActivity[connection.id] = "Could not disconnect: \(error.localizedDescription)"
+            recentActivity[connection.id] = "Could not eject: \(error.localizedDescription)"
+            throw error
         }
     }
 
@@ -98,19 +103,6 @@ final class MountController: ObservableObject {
         let client = RemoteClient(connection: connection, password: password)
         do { try await client.test(); await client.close() }
         catch { await client.close(); throw error }
-    }
-    func test(_ connection: FTPConnection) async {
-        guard mountingTasks[connection.id] == nil else { return }
-        let prior = state(for: connection)
-        states[connection.id] = .syncing("Testing connection…")
-        do {
-            try await validate(connection, password: KeychainStore.password(for: connection.id))
-            states[connection.id] = prior
-            recentActivity[connection.id] = "Connection successful"
-        } catch {
-            states[connection.id] = prior.isMounted ? prior : .failed(ConnectionDiagnostics.message(for: error, connection: connection))
-            recentActivity[connection.id] = error.localizedDescription
-        }
     }
     func reveal(_ connection: FTPConnection) {
         if case .mounted(let url) = state(for: connection) { NSWorkspace.shared.open(url) }

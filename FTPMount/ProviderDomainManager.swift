@@ -5,9 +5,9 @@ import FileProvider
 @MainActor
 protocol ProviderDomainManaging {
     func connect(_ connection: FTPConnection) async throws -> URL
-    func disconnect(_ connection: FTPConnection) async throws
+    func eject(_ connection: FTPConnection) async throws -> URL?
     func remove(_ connection: FTPConnection) async throws
-    func existing() async throws -> [(UUID, URL)]
+    func existing() async throws -> [(UUID, MountState)]
 }
 
 @MainActor
@@ -22,18 +22,27 @@ struct ProviderDomainManager: ProviderDomainManaging {
         let registered = try await NSFileProviderManager.domains().contains {
             $0.identifier == domain.identifier
         }
-        if !registered { try await NSFileProviderManager.add(domain) }
+        if !registered {
+            try ProviderShared.clearMountCache(in: ProviderShared.directory(connection.id))
+            try await NSFileProviderManager.add(domain)
+        }
         guard let manager = NSFileProviderManager(for: domain) else { throw ProviderError.noSuchItem }
         try await manager.reconnect()
         try Task.checkCancellation()
         return try await manager.getUserVisibleURL(for: .rootContainer)
     }
 
-    func disconnect(_ connection: FTPConnection) async throws {
-        guard let manager = NSFileProviderManager(for: domain(connection)) else { return }
-        // Preserve all local edits if an upload fails. Never remove a domain just to disconnect it.
-        try await manager.waitForChanges(below: .rootContainer)
-        try await manager.disconnect(reason: "Disconnected in FTP Mount", options: [])
+    func eject(_ connection: FTPConnection) async throws -> URL? {
+        let identifier = NSFileProviderDomainIdentifier(connection.id.uuidString)
+        guard let registered = try await NSFileProviderManager.domains().first(where: {
+            $0.identifier == identifier
+        }) else { return nil }
+        // Drop the downloaded cache without asking File Provider to flush remote
+        // writes. Only unsynced local edits are eligible for recovery.
+        let unsynced = try await NSFileProviderManager.remove(registered, mode: .preserveDirtyUserData)
+        // A fresh mount requires a successful reset even if cleanup here fails.
+        try? ProviderShared.clearMountCache(in: ProviderShared.directory(connection.id))
+        return unsynced
     }
 
     func remove(_ connection: FTPConnection) async throws {
@@ -42,11 +51,16 @@ struct ProviderDomainManager: ProviderDomainManaging {
         _ = try await NSFileProviderManager.remove(domain, mode: .preserveDirtyUserData)
     }
 
-    func existing() async throws -> [(UUID, URL)] {
-        var result: [(UUID, URL)] = []
-        for domain in try await NSFileProviderManager.domains() where !domain.isDisconnected {
-            guard let id = UUID(uuidString: domain.identifier.rawValue), let manager = NSFileProviderManager(for: domain) else { continue }
-            if let url = try? await manager.getUserVisibleURL(for: .rootContainer) { result.append((id, url)) }
+    func existing() async throws -> [(UUID, MountState)] {
+        var result: [(UUID, MountState)] = []
+        for domain in try await NSFileProviderManager.domains() {
+            guard let id = UUID(uuidString: domain.identifier.rawValue) else { continue }
+            if domain.isDisconnected {
+                result.append((id, .disconnectedLocation))
+            } else if let manager = NSFileProviderManager(for: domain),
+                      let url = try? await manager.getUserVisibleURL(for: .rootContainer) {
+                result.append((id, .mounted(url)))
+            }
         }
         return result
     }

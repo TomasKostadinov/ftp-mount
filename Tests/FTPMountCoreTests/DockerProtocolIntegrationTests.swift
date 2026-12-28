@@ -5,6 +5,41 @@ import XCTest
 final class DockerProtocolIntegrationTests: XCTestCase {
     private let password = "ftppass"
 
+    func testFTPListingLogsControlRepliesAndReceivedDirectoryEntries() async throws {
+        try requireDockerTests()
+        let connection = ftpConnection(port: envPort("FTP_TEST_PORT", fallback: 2121), security: .none)
+        let client = RemoteClient(connection: connection, password: password)
+        _ = try await client.list(path: connection.normalizedRemotePath)
+
+        let records = FTPCommandLogStore.shared.records(for: connection.id)
+        XCTAssertTrue(records.contains {
+            ["MLSD", "LIST"].contains($0.verb) && $0.replyCode == "226"
+                && $0.receivedData?.contains("fixture.txt") == true && $0.outcome == .succeeded
+        })
+    }
+
+    func testSFTPLogsSuccessfulAndFailedListingsWithTheirOutput() async throws {
+        try requireDockerTests()
+        var connection = baseConnection()
+        connection.protocolKind = .sftp
+        connection.port = envPort("SFTP_TEST_PORT", fallback: 2222)
+        connection.verifyHostKey = false
+        let client = RemoteClient(connection: connection, password: password)
+
+        _ = try await client.list(path: "/data")
+        do {
+            _ = try await client.list(path: "/data/missing-command-log-folder")
+            XCTFail("Expected missing folder")
+        } catch {}
+        await client.close()
+
+        let records = FTPCommandLogStore.shared.records(for: connection.id, verb: "LS")
+        XCTAssertEqual(records.map(\.command), ["ls -la \"/data/missing-command-log-folder\"", "ls -la \"/data\""])
+        XCTAssertTrue(records.first?.response.localizedCaseInsensitiveContains("missing-command-log-folder") == true)
+        XCTAssertTrue(records.last?.response.contains("fixture.txt") == true)
+        XCTAssertEqual(records.map(\.outcome), [.failed, .succeeded])
+    }
+
     func testSFTPBatchFailureDoesNotReplaceAnyExistingDestinations() async throws {
         try requireDockerTests()
         var connection = baseConnection()
@@ -29,6 +64,9 @@ final class DockerProtocolIntegrationTests: XCTestCase {
         XCTAssertEqual(try Data(contentsOf: first), Data("original".utf8))
         XCTAssertEqual(try Data(contentsOf: second), Data("original".utf8))
         XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: scratch.path).count, 2)
+        let commands = FTPCommandLogStore.shared.records(for: connection.id, verb: "GET")
+        XCTAssertEqual(commands.map(\.outcome), [.failed, .succeeded])
+        XCTAssertTrue(commands.first?.response.contains("/data/missing-") == true)
         await client.close()
     }
 

@@ -2,13 +2,15 @@ import SwiftUI
 
 struct FTPCommandLogView: View {
     let connectionID: UUID
+    let remoteProtocol: RemoteProtocol
     @State private var records: [FTPCommandRecord] = []
     @State private var filter = ""
     @State private var verb: String?
+    @State private var outcome: FTPCommandRecord.Outcome?
     @State private var selection: UUID?
 
     var body: some View {
-        let visible = records.filter { $0.matches(filter, verb: verb) }
+        let visible = records.filter { $0.matches(filter, verb: verb, outcome: outcome) }
         let verbs = Set(records.map(\.verb)).sorted()
         VStack(alignment: .leading, spacing: 8) {
             ViewThatFits(in: .horizontal) {
@@ -33,7 +35,7 @@ struct FTPCommandLogView: View {
             if visible.isEmpty {
                 Group {
                     if records.isEmpty {
-                        ContentUnavailableView("No FTP Commands Yet", systemImage: "terminal",
+                        ContentUnavailableView("No Commands Yet", systemImage: "terminal",
                                                description: Text("Commands appear when this server is tested or used in Finder."))
                     } else {
                         ContentUnavailableView("No Matching Commands", systemImage: "line.3.horizontal.decrease")
@@ -45,7 +47,7 @@ struct FTPCommandLogView: View {
                     let record = visible.first { $0.id == selection }
                     if CommandLogLayout.showsSideBySide(in: geometry.size.width) {
                         HSplitView {
-                            commandList(visible).frame(minWidth: 190, idealWidth: 270)
+                            commandList(visible).frame(minWidth: 230, idealWidth: 320)
                             replyPane(record).frame(minWidth: 240, maxWidth: .infinity, maxHeight: .infinity)
                         }
                     } else {
@@ -56,6 +58,9 @@ struct FTPCommandLogView: View {
                     }
                 }
             }
+        }
+        .onChange(of: visible.map(\.id), initial: true) { _, ids in
+            if selection.map(ids.contains) != true { selection = ids.first }
         }
         .task(id: connectionID) {
             while !Task.isCancelled {
@@ -73,21 +78,28 @@ struct FTPCommandLogView: View {
     }
 
     private func commandControls(_ verbs: [String]) -> some View {
-        Picker("Command", selection: $verb) {
-            Text("All Commands").tag(nil as String?)
-            ForEach(verbs, id: \.self) { Text($0).tag(Optional($0)) }
+        HStack(spacing: 8) {
+            Picker("Command type", selection: $verb) {
+                Text("All Commands").tag(nil as String?)
+                ForEach(verbs, id: \.self) { Text($0).tag(Optional($0)) }
+            }
+            Picker("Result", selection: $outcome) {
+                Text("All Results").tag(nil as FTPCommandRecord.Outcome?)
+                ForEach(FTPCommandRecord.Outcome.allCases, id: \.self) { result in
+                    Text(result.rawValue).tag(Optional(result))
+                }
+            }
         }
         .labelsHidden()
         .fixedSize()
-        .accessibilityLabel("Command type")
     }
 
     private var searchField: some View {
         HStack(spacing: 6) {
             Image(systemName: "magnifyingglass").foregroundStyle(.secondary).accessibilityHidden(true)
-            TextField("Filter commands or replies", text: $filter)
+            TextField("Filter commands and output", text: $filter)
                 .textFieldStyle(.roundedBorder)
-                .accessibilityLabel("Filter commands or replies")
+                .accessibilityLabel("Filter commands and output")
             if !filter.isEmpty {
                 Button("Clear Filter", systemImage: "xmark.circle.fill") { filter = "" }
                     .labelStyle(.iconOnly)
@@ -102,6 +114,7 @@ struct FTPCommandLogView: View {
             records = []
             selection = nil
             verb = nil
+            outcome = nil
         }
         .fixedSize()
         .disabled(records.isEmpty)
@@ -109,33 +122,44 @@ struct FTPCommandLogView: View {
 
     private func commandList(_ visible: [FTPCommandRecord]) -> some View {
         List(visible, selection: $selection) { record in
-            HStack(spacing: 8) {
-                Text(record.command).lineLimit(1).truncationMode(.middle)
-                Spacer(minLength: 4)
-                if let code = record.replyCode {
-                    Text(code).foregroundStyle(.secondary)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(record.command).font(.system(.callout, design: .monospaced))
+                    .lineLimit(1).truncationMode(.middle)
+                HStack(spacing: 6) {
+                    resultLabel(record)
+                    Spacer(minLength: 4)
+                    Text(record.timestamp, style: .time)
+                        .foregroundStyle(.secondary)
                 }
+                .font(.caption)
             }
-            .font(.system(.callout, design: .monospaced))
             .help(record.command)
+            .accessibilityElement(children: .combine)
             .tag(record.id)
         }
         .listStyle(.plain)
-        .accessibilityLabel("FTP commands")
+        .accessibilityLabel("Command history")
     }
 
     @ViewBuilder private func replyPane(_ record: FTPCommandRecord?) -> some View {
         if let record {
             ScrollView {
-                VStack(alignment: .leading, spacing: 8) {
-                    Text(record.timestamp.formatted(date: .abbreviated, time: .standard))
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                    Text(record.command)
-                        .font(.system(.body, design: .monospaced).bold())
-                    Text("Server Reply").font(.headline)
-                    Text(record.response.isEmpty ? "No server reply recorded." : record.response)
-                        .font(.system(.body, design: .monospaced))
+                VStack(alignment: .leading, spacing: 12) {
+                    HStack {
+                        resultLabel(record)
+                        Spacer()
+                        Text(record.timestamp.formatted(date: .omitted, time: .standard))
+                            .foregroundStyle(.secondary)
+                    }
+                    .font(.caption)
+                    inspectorSection("Sent", text: record.command)
+                    Divider()
+                    inspectorSection(remoteProtocol == .sftp ? "Received Output" : "Server Reply",
+                                     text: record.response.trimmingCharacters(in: .newlines))
+                    if let data = record.receivedData {
+                        Divider()
+                        inspectorSection("Directory Listing", text: data)
+                    }
                 }
                 .textSelection(.enabled)
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -143,10 +167,26 @@ struct FTPCommandLogView: View {
             }
             .id(record.id)
         } else {
-            Text("Select a command to read its reply.")
+            Text("Select a command to inspect it.")
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
                 .padding(12)
         }
+    }
+
+    private func inspectorSection(_ title: String, text: String) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(title).font(.headline)
+            if text.isEmpty {
+                Text("No output.").foregroundStyle(.secondary)
+            } else {
+                Text(text).font(.system(.callout, design: .monospaced))
+            }
+        }
+    }
+
+    private func resultLabel(_ record: FTPCommandRecord) -> some View {
+        let text = [record.replyCode, record.outcome.rawValue].compactMap { $0 }.joined(separator: " · ")
+        return Text(text).foregroundStyle(record.outcome == .failed ? Color.red : Color.secondary)
     }
 }

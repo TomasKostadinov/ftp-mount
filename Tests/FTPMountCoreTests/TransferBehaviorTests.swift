@@ -3,6 +3,21 @@ import XCTest
 @testable import FTPMountCore
 
 final class TransferBehaviorTests: XCTestCase {
+    func testUnifiedTransferHistorySummarizesActiveAndCompletedOperations() {
+        let connectionID = UUID()
+        let records = [TransferStatus.running, .retrying, .successful, .failed, .cancelled].map { status in
+            var record = TransferRecord(connectionID: connectionID, operation: .upload, path: status.rawValue)
+            record.status = status
+            return record
+        }
+
+        let summary = TransferHistorySummary(records)
+        XCTAssertEqual(summary.active, 2)
+        XCTAssertEqual(summary.successful, 1)
+        XCTAssertEqual(summary.failed, 1)
+        XCTAssertEqual(summary.cancelled, 1)
+    }
+
     func testTenThousandTransferUpdatesCoalesceBeforePersistence() throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: root) }

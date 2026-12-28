@@ -40,6 +40,12 @@ enum ProviderShared {
         try JSONDecoder().decode(FTPConnection.self, from: Data(contentsOf: directory(id).appendingPathComponent("connection.json")))
     }
 
+    static func clearMountCache(in directory: URL) throws {
+        do {
+            try FileManager.default.removeItem(at: directory.appendingPathComponent("metadata.json"))
+        } catch CocoaError.fileNoSuchFile {}
+    }
+
     static func prepare(_ connection: FTPConnection, password: String) throws {
         let directory = try directory(connection.id)
         if let prior = try? configuration(connection.id) {

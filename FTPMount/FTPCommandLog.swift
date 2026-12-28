@@ -1,11 +1,21 @@
 import Foundation
 
 struct FTPCommandRecord: Identifiable, Codable, Equatable, Sendable {
+    enum Outcome: String, Codable, CaseIterable, Sendable {
+        case pending = "Pending"
+        case intermediate = "Continue"
+        case succeeded = "Succeeded"
+        case failed = "Failed"
+        case noReply = "No reply"
+    }
+
     var id = UUID()
     let connectionID: UUID
     var timestamp = Date()
     let command: String
     var response = ""
+    var receivedData: String?
+    var result: Outcome?
 
     var verb: String {
         command.split(whereSeparator: \.isWhitespace).first?.uppercased() ?? ""
@@ -15,20 +25,48 @@ struct FTPCommandRecord: Identifiable, Codable, Equatable, Sendable {
         response.split(separator: "\n").reversed().lazy.compactMap { line -> String? in
             let code = line.prefix(3)
             guard code.utf8.count == 3, code.utf8.allSatisfy({ (48...57).contains($0) }),
+                  let first = code.first, ("1"..."5").contains(first),
                   line.dropFirst(3).first.map({ $0 == " " }) ?? true else { return nil }
             return String(code)
         }.first
     }
 
-    func matches(_ filter: String, verb: String? = nil) -> Bool {
+    var outcome: Outcome {
+        if let result { return result }
+        switch replyCode?.first {
+        case "1": return .pending
+        case "2": return .succeeded
+        case "3": return .intermediate
+        case "4", "5": return .failed
+        default: return .noReply
+        }
+    }
+
+    func matches(_ filter: String, verb: String? = nil, outcome: Outcome? = nil) -> Bool {
         if let verb, self.verb != verb { return false }
+        if let outcome, self.outcome != outcome { return false }
         let query = filter.trimmingCharacters(in: .whitespacesAndNewlines)
         return query.isEmpty || command.localizedCaseInsensitiveContains(query)
             || response.localizedCaseInsensitiveContains(query)
+            || receivedData?.localizedCaseInsensitiveContains(query) == true
     }
 }
 
-/// Session history shared by FTP clients, including concurrent directory and transfer requests.
+private func redactedCommandText(_ text: String, password: String) -> String {
+    password.isEmpty ? text : text.replacingOccurrences(of: password, with: "[REDACTED]")
+}
+
+private func commandPreview(_ data: Data, password: String) -> String {
+    let limit = 32 * 1024
+    // Include enough lookahead to redact a password crossing the preview boundary.
+    let prefix = String(decoding: data.prefix(limit + password.utf8.count), as: UTF8.self)
+    let redacted = redactedCommandText(prefix, password: password)
+    let bytes = redacted.utf8
+    guard data.count > limit || bytes.count > limit else { return redacted }
+    return String(decoding: bytes.prefix(limit), as: UTF8.self) + "\n[Received output truncated]"
+}
+
+/// Session history shared by FTP and SFTP clients, including concurrent requests.
 final class FTPCommandLogStore: @unchecked Sendable {
     static let shared = FTPCommandLogStore()
     private let lock = NSLock()
@@ -92,7 +130,8 @@ final class FTPCommandLogStore: @unchecked Sendable {
         lock.withLock { entries[record.connectionID, default: []].append(record); persist(record) }
     }
 
-    fileprivate func reply(_ line: String, to id: UUID, connectionID: UUID) {
+    fileprivate func reply(_ line: String, to id: UUID, connectionID: UUID,
+                           result: FTPCommandRecord.Outcome? = nil) {
         lock.withLock {
             guard let index = entries[connectionID]?.lastIndex(where: { $0.id == id }) else { return }
             if entries[connectionID]![index].response.isEmpty {
@@ -100,6 +139,15 @@ final class FTPCommandLogStore: @unchecked Sendable {
             } else {
                 entries[connectionID]![index].response += "\n" + line
             }
+            if let result { entries[connectionID]![index].result = result }
+            persist(entries[connectionID]![index])
+        }
+    }
+
+    fileprivate func receiveListing(_ data: String, for id: UUID, connectionID: UUID) {
+        lock.withLock {
+            guard let index = entries[connectionID]?.lastIndex(where: { $0.id == id }) else { return }
+            entries[connectionID]![index].receivedData = data
             persist(entries[connectionID]![index])
         }
     }
@@ -110,6 +158,7 @@ final class FTPCommandTranscript: @unchecked Sendable {
     private let lock = NSLock()
     private var pending = Data()
     private var currentCommand: UUID?
+    private var listingCommand: UUID?
     private let connectionID: UUID
     private let password: String
     private let store: FTPCommandLogStore
@@ -130,18 +179,87 @@ final class FTPCommandTranscript: @unchecked Sendable {
                 if line.hasPrefix("> ") {
                     let raw = String(line.dropFirst(2))
                     let verb = raw.split(separator: " ").first?.uppercased() ?? ""
-                    let command = ["PASS", "ACCT", "ADAT"].contains(verb) ? "\(verb) [REDACTED]" : redact(raw)
+                    let command = ["PASS", "ACCT", "ADAT"].contains(verb) ? "\(verb) [REDACTED]"
+                        : redactedCommandText(raw, password: password)
                     let record = FTPCommandRecord(connectionID: connectionID, command: command)
                     currentCommand = record.id
+                    if ["MLSD", "LIST", "NLST"].contains(verb) { listingCommand = record.id }
                     store.append(record)
                 } else if line.hasPrefix("< "), let currentCommand {
-                    store.reply(redact(String(line.dropFirst(2))), to: currentCommand, connectionID: connectionID)
+                    store.reply(redactedCommandText(String(line.dropFirst(2)), password: password),
+                                to: currentCommand, connectionID: connectionID)
                 }
             }
         }
     }
 
-    private func redact(_ text: String) -> String {
-        password.isEmpty ? text : text.replacingOccurrences(of: password, with: "[REDACTED]")
+    func recordListing(_ data: Data) {
+        lock.withLock {
+            guard let listingCommand else { return }
+            store.receiveListing(commandPreview(data, password: password), for: listingCommand, connectionID: connectionID)
+        }
+    }
+
+    func recordFailure(_ message: String) {
+        lock.withLock {
+            let detail = commandPreview(Data(message.utf8), password: password)
+            if let currentCommand {
+                store.reply(detail, to: currentCommand, connectionID: connectionID, result: .failed)
+            } else {
+                store.append(FTPCommandRecord(connectionID: connectionID, command: "Connect",
+                                              response: detail, result: .failed))
+            }
+        }
+    }
+}
+
+struct SFTPCommandTranscript {
+    let connectionID: UUID
+    let password: String
+    var store = FTPCommandLogStore.shared
+
+    func record(batch: String, result: ProcessResult, diagnostics: String) {
+        let commands = batch.split(separator: "\n")
+        var records: [FTPCommandRecord] = []
+        var output = Data()
+        for line in result.stdout.split(separator: 10, omittingEmptySubsequences: false) {
+            if records.count < commands.count,
+               line.elementsEqual(("sftp> " + commands[records.count]).utf8) {
+                if !records.isEmpty {
+                    records[records.count - 1].response = commandPreview(output, password: password)
+                    output.removeAll(keepingCapacity: true)
+                }
+                records.append(FTPCommandRecord(connectionID: connectionID,
+                    command: redactedCommandText(String(commands[records.count]), password: password), result: .succeeded))
+            } else if !records.isEmpty, output.count <= 32 * 1024 + password.utf8.count {
+                // Keep one extra byte so the preview can indicate truncation.
+                output.append(contentsOf: line.prefix(max(0, 32 * 1024 + password.utf8.count + 1 - output.count)))
+                if output.count <= 32 * 1024 + password.utf8.count { output.append(10) }
+            }
+        }
+        guard !records.isEmpty else {
+            if result.status != 0 || result.timedOut || !diagnostics.isEmpty {
+                store.append(FTPCommandRecord(connectionID: connectionID, command: "Connect",
+                    response: commandPreview(Data(diagnostics.utf8), password: password), result: .failed))
+            }
+            return
+        }
+        let last = records.count - 1
+        records[last].response = commandPreview(output, password: password)
+        if result.status != 0 || result.timedOut || !diagnostics.isEmpty {
+            records[last].result = .failed
+            let message = result.timedOut ? "SFTP request timed out." : diagnostics
+            if !message.isEmpty {
+                records[last].response += "\n" + commandPreview(Data(message.utf8), password: password)
+            }
+        }
+        for record in records {
+            store.append(record)
+        }
+    }
+
+    func recordConnectionFailure(_ error: Error) {
+        store.append(FTPCommandRecord(connectionID: connectionID, command: "Connect",
+            response: commandPreview(Data(error.localizedDescription.utf8), password: password), result: .failed))
     }
 }

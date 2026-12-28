@@ -73,11 +73,13 @@ enum MountState: Equatable {
     enum ToolbarControls: Equatable {
         case connected
         case disconnected
+        case disconnectedLocation
         case cancellable
         case busy
     }
 
     case unmounted
+    case disconnectedLocation
     case syncing(String)
     case mounted(URL)
     case failed(String)
@@ -90,6 +92,7 @@ enum MountState: Equatable {
     func toolbarControls(canCancelMount: Bool) -> ToolbarControls {
         switch self {
         case .mounted: .connected
+        case .disconnectedLocation: .disconnectedLocation
         case .syncing: canCancelMount ? .cancellable : .busy
         case .unmounted, .failed: .disconnected
         }
@@ -99,6 +102,7 @@ enum MountState: Equatable {
         let detail: String
         switch self {
         case .mounted(let url): detail = activity ?? url.path
+        case .disconnectedLocation: detail = activity ?? "This location is offline and still listed in Finder. Use Eject to remove it."
         case .syncing: return nil
         case .failed: detail = "The last operation did not complete."
         case .unmounted: detail = activity ?? "Ready to connect as a Finder location."
@@ -109,6 +113,7 @@ enum MountState: Equatable {
     var label: String {
         switch self {
         case .unmounted: "Disconnected"
+        case .disconnectedLocation: "Offline in Finder"
         case .syncing(let message): message
         case .mounted: "Connected"
         case .failed: "Needs attention"

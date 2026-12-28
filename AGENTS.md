@@ -1,5 +1,7 @@
 # Contributing
 
+Follow [FTP Mount app flow](.agents/app-flow.md) when changing navigation, transfer history, or command logs.
+
 Use test-driven development for all behavior changes in this repository:
 
 1. Add or update an automated test that describes the requested behavior.

@@ -16,7 +16,7 @@ let package = Package(
             name: "FTPMountCore",
             path: "FTPMount",
             exclude: [
-                "Assets.xcassets", "ContentView.swift", "ConnectionEditor.swift", "FTPMount.entitlements", "FTPMountApp.swift",
+                "AppIcon.icon", "Assets.xcassets", "ContentView.swift", "ConnectionEditor.swift", "FTPMount.entitlements", "FTPMountApp.swift",
                 "LegacyMountController.swift", "TransferNotifier.swift", "FTPCommandLogView.swift"
             ],
             sources: [

@@ -36,6 +36,24 @@ enum TransferStatus: String, Codable {
     case cancelled
 }
 
+struct TransferHistorySummary {
+    private(set) var active = 0
+    private(set) var successful = 0
+    private(set) var failed = 0
+    private(set) var cancelled = 0
+
+    init(_ records: [TransferRecord]) {
+        for record in records {
+            switch record.status {
+            case .running, .retrying: active += 1
+            case .successful: successful += 1
+            case .failed: failed += 1
+            case .cancelled: cancelled += 1
+            }
+        }
+    }
+}
+
 struct TransferRecord: Codable, Identifiable, Equatable {
     let id: UUID
     let connectionID: UUID

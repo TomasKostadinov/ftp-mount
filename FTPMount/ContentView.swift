@@ -30,6 +30,10 @@ struct ContentView: View {
                         }
                         Button("Show in Finder") { mounts.reveal(connection) }
                             .disabled(!mounts.state(for: connection).isMounted)
+                        let state = mounts.state(for: connection)
+                        if state.isMounted || state == .disconnectedLocation {
+                            Button("Eject from Finder", systemImage: "eject") { eject(connection) }
+                        }
                     }
             }
             .navigationTitle("FTP Mount")
@@ -55,9 +59,8 @@ struct ContentView: View {
                                  canCancelMount: mounts.canCancelMount(connection),
                                  onCancelMount: { mounts.cancelMount(connection) },
                                  onMount: { Task { await mounts.mount(connection) } },
-                                 onUnmount: { Task { await mounts.unmount(connection) } },
+                                 onUnmount: { eject(connection) },
                                  onReveal: { mounts.reveal(connection) },
-                                 onTest: { Task { await mounts.test(connection) } },
                                  onEdit: { editingConnection = connection },
                                  onClearHistory: { mounts.clearTransferHistory(for: connection) },
                                  onDelete: { delete(connection) })
@@ -101,6 +104,18 @@ struct ContentView: View {
             await mounts.restore(store.connections)
             for connection in store.connections where connection.mountAtLogin {
                 await mounts.mount(connection)
+            }
+        }
+    }
+
+    private func eject(_ connection: FTPConnection) {
+        Task {
+            do {
+                if let preserved = try await mounts.unmount(connection) {
+                    alertMessage = "Ejected from Finder. Unsynced files were recovered at \(preserved.path)"
+                }
+            } catch {
+                alertMessage = "Could not eject \(connection.name). \(error.localizedDescription)"
             }
         }
     }
@@ -165,7 +180,7 @@ private struct ConnectionRow: View {
         case .mounted: .green
         case .syncing: .orange
         case .failed: .red
-        case .unmounted: .gray.opacity(0.5)
+        case .unmounted, .disconnectedLocation: .gray.opacity(0.5)
         }
     }
 }
@@ -194,12 +209,10 @@ private struct ConnectionDetail: View {
     let onMount: () -> Void
     let onUnmount: () -> Void
     let onReveal: () -> Void
-    let onTest: () -> Void
     let onEdit: () -> Void
     let onClearHistory: () -> Void
     let onDelete: () -> Void
     @State private var selectedSection: Section = .overview
-    @State private var showTransferActivity = false
     @State private var usesSectionMenu = false
 
     private var toolbarControls: MountState.ToolbarControls {
@@ -208,24 +221,21 @@ private struct ConnectionDetail: View {
 
     var body: some View {
         Group {
-            if selectedSection == .log {
-                logs
-            } else if selectedSection == .transfers && completedTransfers.isEmpty {
-                ContentUnavailableView("No Completed Transfers", systemImage: "arrow.up.arrow.down",
-                                       description: Text("Uploads, downloads, moves, and deletions appear here."))
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-            } else {
+            switch selectedSection {
+            case .log:
+                FTPCommandLogView(connectionID: connection.id, remoteProtocol: connection.remoteProtocol)
+                    .id(connection.id)
+                    .padding(16)
+                    .frame(maxHeight: .infinity, alignment: .top)
+            case .transfers:
+                transferHistory
+                    .id(connection.id)
+            case .overview:
                 ScrollView {
-                    VStack(alignment: .leading, spacing: 12) {
-                        if selectedSection == .overview {
-                            overview
-                        } else {
-                            transferList
-                        }
-                    }
-                    .frame(maxWidth: selectedSection == .overview ? 540 : 900, alignment: .leading)
-                    .frame(maxWidth: .infinity)
-                    .padding(20)
+                    overview
+                        .frame(maxWidth: 540, alignment: .leading)
+                        .frame(maxWidth: .infinity)
+                        .padding(20)
                 }
             }
         }
@@ -282,14 +292,15 @@ private struct ConnectionDetail: View {
     @ViewBuilder private var connectionActions: some View {
         switch toolbarControls {
         case .connected:
-            action("Disconnect", icon: "eject", perform: onUnmount)
+            action("Eject from Finder", icon: "eject", perform: onUnmount)
             action("Show in Finder", icon: "folder", perform: onReveal)
+        case .disconnectedLocation:
+            action("Eject from Finder", icon: "eject", perform: onUnmount)
+            action("Connect", icon: "power", perform: onMount)
         case .cancellable:
             action("Cancel Connection", icon: "xmark", perform: onCancelMount)
                 .keyboardShortcut(.cancelAction)
         case .disconnected, .busy:
-            action("Test Connection", icon: "checkmark.circle", perform: onTest)
-                .disabled(toolbarControls == .busy)
             action("Connect", icon: "power", perform: onMount)
                 .disabled(toolbarControls == .busy)
         }
@@ -326,65 +337,41 @@ private struct ConnectionDetail: View {
         }
     }
 
-    private var completedTransfers: [TransferRecord] {
-        transfers.filter { $0.status == .successful || $0.status == .failed || $0.status == .cancelled }
-    }
-
-    private var transferList: some View {
-        let completed = completedTransfers
-        return LazyVStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 12) {
-                Label("\(completed.filter { $0.status == .successful }.count) successful", systemImage: "checkmark.circle.fill")
-                    .foregroundStyle(.green)
-                Label("\(completed.filter { $0.status == .failed }.count) failed", systemImage: "xmark.circle.fill")
-                    .foregroundStyle(.red)
-                Spacer()
-                Button("Clear", action: onClearHistory).disabled(transfers.isEmpty)
-            }
-            ForEach(completed) { TransferRow(record: $0, showMessages: false) }
-        }
-    }
-
-    private var logs: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            if connection.remoteProtocol == .ftp {
-                Picker("Log type", selection: $showTransferActivity) {
-                    Text("FTP Commands").tag(false)
-                    Text("Transfer Activity").tag(true)
+    @ViewBuilder private var transferHistory: some View {
+        if transfers.isEmpty {
+            ContentUnavailableView("No Transfers Yet", systemImage: "arrow.up.arrow.down",
+                                   description: Text("File operations and retry details appear here."))
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+        } else {
+            let summary = TransferHistorySummary(transfers)
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 8) {
+                    HStack(alignment: .firstTextBaseline, spacing: 12) {
+                        ViewThatFits(in: .horizontal) {
+                            HStack(spacing: 12) { transferCounts(summary) }
+                            VStack(alignment: .leading, spacing: 4) { transferCounts(summary) }
+                        }
+                        Spacer()
+                        Button("Clear History", action: onClearHistory)
+                            .fixedSize()
+                    }
+                    ForEach(transfers) { TransferRow(record: $0) }
                 }
-                .pickerStyle(.segmented)
-                .labelsHidden()
-                .fixedSize()
+                .frame(maxWidth: 900, alignment: .leading)
                 .frame(maxWidth: .infinity)
-            }
-            if connection.remoteProtocol == .ftp && !showTransferActivity {
-                FTPCommandLogView(connectionID: connection.id)
-                    .id(connection.id)
-            } else if transfers.isEmpty {
-                ContentUnavailableView("No Activity Yet", systemImage: "list.bullet.rectangle",
-                                       description: Text("Transfer attempts and retry details appear here."))
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-            } else {
-                ScrollView {
-                    activityLog
-                        .frame(maxWidth: 900, alignment: .leading)
-                        .frame(maxWidth: .infinity)
-                }
+                .padding(20)
             }
         }
-        .padding(16)
-        .frame(maxHeight: .infinity, alignment: .top)
     }
 
-    private var activityLog: some View {
-        LazyVStack(alignment: .leading, spacing: 12) {
-            HStack {
-                Text("Transfer activity").font(.headline)
-                Text("Latest first").font(.caption).foregroundStyle(.secondary)
-                Spacer()
-                Button("Clear Activity", action: onClearHistory).disabled(transfers.isEmpty)
-            }
-            ForEach(transfers) { TransferRow(record: $0, showMessages: true) }
+    @ViewBuilder private func transferCounts(_ summary: TransferHistorySummary) -> some View {
+        if summary.active > 0 {
+            Label("\(summary.active) active", systemImage: "arrow.up.arrow.down").foregroundStyle(.secondary)
+        }
+        Label("\(summary.successful) successful", systemImage: "checkmark.circle.fill").foregroundStyle(.green)
+        Label("\(summary.failed) failed", systemImage: "xmark.circle.fill").foregroundStyle(.red)
+        if summary.cancelled > 0 {
+            Label("\(summary.cancelled) cancelled", systemImage: "minus.circle").foregroundStyle(.secondary)
         }
     }
 
@@ -399,7 +386,6 @@ private struct ConnectionDetail: View {
 
 private struct TransferRow: View {
     let record: TransferRecord
-    let showMessages: Bool
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
@@ -426,11 +412,19 @@ private struct TransferRow: View {
                 }
                 Spacer()
             }
-            if showMessages {
-                ForEach(Array(record.messages.enumerated()), id: \.offset) { _, message in
-                    Text(message).font(.caption.monospaced()).foregroundStyle(.secondary)
-                        .padding(.leading, 26).textSelection(.enabled)
+            if !record.messages.isEmpty {
+                DisclosureGroup("Attempt details") {
+                    VStack(alignment: .leading, spacing: 4) {
+                        ForEach(Array(record.messages.enumerated()), id: \.offset) { _, message in
+                            Text(message).font(.caption.monospaced()).textSelection(.enabled)
+                        }
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.top, 4)
                 }
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .padding(.leading, 26)
             }
         }
         .padding(8)

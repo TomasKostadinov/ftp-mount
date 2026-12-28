@@ -3,6 +3,44 @@ import XCTest
 @testable import FTPMountCore
 
 final class FTPCommandLogTests: XCTestCase {
+    func testInterruptedFTPListingReportsFailureAfterPreliminaryReply() throws {
+        let store = FTPCommandLogStore()
+        let connection = UUID()
+        let transcript = FTPCommandTranscript(connectionID: connection, password: "secret", store: store)
+        transcript.receive(Data("> MLSD\n< 150 Opening\n".utf8))
+        transcript.recordFailure("Connection lost: secret")
+
+        let record = try XCTUnwrap(store.records(for: connection).first)
+        XCTAssertEqual(record.outcome, .failed)
+        XCTAssertEqual(record.replyCode, "150")
+        XCTAssertTrue(record.response.contains("Connection lost: [REDACTED]"))
+    }
+
+    func testFTPResultsDistinguishIntermediateSuccessAndFailure() {
+        let store = FTPCommandLogStore()
+        let connection = UUID()
+        let transcript = FTPCommandTranscript(connectionID: connection, password: "", store: store)
+        transcript.receive(Data("> USER demo\n< 331 Password required\n> MLSD\n< 150 Opening\n< 226 Finished\n> LIST\n< 550 Denied\n".utf8))
+        XCTAssertEqual(store.records(for: connection).map(\.outcome), [.failed, .succeeded, .intermediate])
+    }
+
+    func testListingPayloadIsSearchableRedactedAndBounded() throws {
+        let store = FTPCommandLogStore()
+        let connection = UUID()
+        let transcript = FTPCommandTranscript(connectionID: connection, password: "secret", store: store)
+        transcript.receive(Data("> MLSD\n< 150 Opening\n< 226 Finished\n".utf8))
+        let payload = Data(("report-secret.txt\n" + String(repeating: "a", count: 100_000)).utf8)
+        transcript.recordListing(payload)
+
+        let record = try XCTUnwrap(store.records(for: connection, filter: "REPORT-").first)
+        let receivedData = try XCTUnwrap(record.receivedData)
+        XCTAssertFalse(receivedData.contains("secret"))
+        XCTAssertTrue(receivedData.contains("report-[REDACTED].txt"))
+        XCTAssertTrue(receivedData.contains("truncated"))
+        XCTAssertLessThan(receivedData.utf8.count, payload.count)
+        XCTAssertEqual(record.replyCode, "226")
+    }
+
     func testCommandFilterCombinesExactVerbAndReplySearch() {
         let store = FTPCommandLogStore()
         let connection = UUID()

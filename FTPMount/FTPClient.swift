@@ -36,7 +36,7 @@ struct FTPClient {
 
     func list(path: String) async throws -> [FTPEntry] {
         do {
-            let result = try await request(["--request", "MLSD", url(for: path, directory: true)])
+            let result = try await request(["--request", "MLSD", url(for: path, directory: true)], captureListing: true)
             let parsed = parseMLSD(result.stdoutString)
             if !parsed.isEmpty { return parsed }
         } catch is CancellationError {
@@ -44,7 +44,7 @@ struct FTPClient {
         } catch {
             // Many older FTP servers do not implement MLSD. LIST is the compatibility path.
         }
-        let result = try await request([url(for: path, directory: true)])
+        let result = try await request([url(for: path, directory: true)], captureListing: true)
         return try parseLIST(result.stdoutString)
     }
 
@@ -87,7 +87,7 @@ struct FTPClient {
         try await request(["--quote", command, url(for: connection.normalizedRemotePath, directory: true)])
     }
 
-    private func request(_ operationArguments: [String]) async throws -> ProcessResult {
+    private func request(_ operationArguments: [String], captureListing: Bool = false) async throws -> ProcessResult {
         let arguments = [
             "--silent", "--show-error", "--fail", "--verbose",
             "--connect-timeout", String(connection.effectiveConnectionTimeout),
@@ -99,16 +99,22 @@ struct FTPClient {
                                         stdin: Data(credentialsConfig.utf8),
                                         timeoutSeconds: connection.effectiveTransferTimeout + 2,
                                         onStderr: { transcript.receive($0) })
+        if captureListing, result.status == 0, !result.timedOut {
+            transcript.recordListing(result.stdout)
+        }
         if result.timedOut {
-            throw ProcessRunnerError.timedOut(seconds: connection.effectiveTransferTimeout + 2)
+            let error = ProcessRunnerError.timedOut(seconds: connection.effectiveTransferTimeout + 2)
+            transcript.recordFailure(error.localizedDescription)
+            throw error
         }
         guard result.status == 0 else {
             // Verbose protocol lines include credentials; only expose curl's own diagnostic.
             let diagnostic = result.stderrString.components(separatedBy: .newlines)
                 .filter { $0.hasPrefix("curl:") }.joined(separator: "\n")
             let message = password.isEmpty ? diagnostic : diagnostic.replacingOccurrences(of: password, with: "[REDACTED]")
-            throw ProcessRunnerError.nonZeroExit(executable: "/usr/bin/curl", status: result.status,
-                                                 message: message.isEmpty ? "FTP request failed" : message)
+            let detail = message.isEmpty ? "FTP request failed" : message
+            transcript.recordFailure(detail)
+            throw ProcessRunnerError.nonZeroExit(executable: "/usr/bin/curl", status: result.status, message: detail)
         }
         return result
     }

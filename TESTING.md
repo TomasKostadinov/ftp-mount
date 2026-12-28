@@ -42,17 +42,18 @@ scripts/dev-server.sh down
 | Feature | Coverage |
 |---|---|
 | FTP, explicit FTPS, implicit FTPS | Live list, upload, download, rename, delete, and folder operations |
-| SFTP password and private key | Live authentication and full operation matrix |
+| SFTP password and private key | Live authentication and full operation matrix, plus password authentication and listings in a macOS sandbox |
 | On-demand browsing | Enumerating a folder lists only that folder and downloads no file contents |
 | Hydration | A content request downloads exactly the requested file and validates its content version |
 | Provider writes | Empty-file creation, atomic temporary-name uploads, conflict rejection, safe paths, and read-only enforcement |
 | Provider metadata | Stable identifiers across restart/move, persisted metadata-only state, and change anchors |
-| Provider lifecycle | Domain-backed connect, duplicate-connect suppression, cancellation, safe disconnect, and locations surviving app quit |
+| Provider lifecycle | Domain-backed connect, cancellation, ejection of offline locations, index cleanup, unsynced-file recovery, and locations surviving app quit |
 | Legacy APFS regression | Retained sparse-image attach under `/Volumes`, write-back upload, cancellation, and detach; this is not the production connect path |
 | Connection validation | Live good/bad credentials, TLS verification failure, and diagnostic mapping |
 | Timeouts | Process timeout termination, prompt helper cancellation, and user-facing timeout error |
 | Three retries | Exact retry count, final status, and attempt-level messages |
 | Transfers and logs | Record lifecycle, cancelled transfers without retries/notifications, persistence, replacement, ordering, and retention limit |
+| Command inspector | FTP replies and directory listing payloads, SFTP commands and batch results, credential redaction, and bounded output previews |
 | Notifications | Failed/recovered transition detection and duplicate suppression |
 | FileZilla import | FTP/FTPS/SFTP mapping, base64 passwords, remote paths, keys, and warnings |
 | Legacy sync engine | Initial pull, upload, move, delete, external remote refresh, and read-only behavior |

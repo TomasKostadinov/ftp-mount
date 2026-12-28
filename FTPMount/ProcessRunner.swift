@@ -65,7 +65,7 @@ enum ProcessRunnerError: LocalizedError {
 
 struct ProcessRunner {
     func run(_ executable: String, arguments: [String], stdin: Data? = nil,
-             environment: [String: String]? = nil, timeoutSeconds: Int? = nil,
+             environment: [String: String]? = nil, workingDirectory: URL? = nil, timeoutSeconds: Int? = nil,
              onStderr: (@Sendable (Data) -> Void)? = nil) async throws -> ProcessResult {
         try Task.checkCancellation()
         let cancellation = ProcessCancellation()
@@ -87,6 +87,7 @@ struct ProcessRunner {
                 timeoutTimer?.resume()
                 process.executableURL = URL(fileURLWithPath: executable)
                 process.arguments = arguments
+                process.currentDirectoryURL = workingDirectory
                 if let environment { process.environment = ProcessInfo.processInfo.environment.merging(environment) { _, new in new } }
                 process.standardOutput = output
                 process.standardError = errors
@@ -145,10 +146,11 @@ struct ProcessRunner {
     }
 
     func checked(_ executable: String, arguments: [String], stdin: Data? = nil,
-                 environment: [String: String]? = nil, timeoutSeconds: Int? = nil,
+                 environment: [String: String]? = nil, workingDirectory: URL? = nil, timeoutSeconds: Int? = nil,
              onStderr: (@Sendable (Data) -> Void)? = nil) async throws -> ProcessResult {
         let result = try await run(executable, arguments: arguments, stdin: stdin,
-                                   environment: environment, timeoutSeconds: timeoutSeconds, onStderr: onStderr)
+                                   environment: environment, workingDirectory: workingDirectory,
+                                   timeoutSeconds: timeoutSeconds, onStderr: onStderr)
         if result.timedOut { throw ProcessRunnerError.timedOut(seconds: timeoutSeconds ?? 0) }
         guard result.status == 0 else {
             let message = result.stderrString.trimmingCharacters(in: .whitespacesAndNewlines)

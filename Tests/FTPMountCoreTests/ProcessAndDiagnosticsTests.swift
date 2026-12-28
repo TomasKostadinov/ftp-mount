@@ -4,6 +4,19 @@ import XCTest
 @testable import FTPMountCore
 
 final class ProcessAndDiagnosticsTests: XCTestCase {
+    func testSSHSocketUsesTheProcessTemporaryDirectoryAndAShortControlPath() throws {
+        let transport = SFTPTransport()
+        defer { try? FileManager.default.removeItem(at: transport.directory) }
+        try transport.prepare()
+
+        XCTAssertEqual(
+            transport.directory.deletingLastPathComponent().resolvingSymlinksInPath().path,
+            FileManager.default.temporaryDirectory.resolvingSymlinksInPath().path
+        )
+        XCTAssertEqual(transport.controlPath, "ssh")
+        XCTAssertEqual(try FileManager.default.attributesOfItem(atPath: transport.directory.path)[.posixPermissions] as? Int, 0o700)
+    }
+
     func testCompletedHelpersReleaseFileDescriptorsBeforeLongTimeout() async throws {
         func openDescriptors() -> Int { (0..<4096).filter { fcntl(Int32($0), F_GETFD) != -1 }.count }
         _ = try await ProcessRunner().checked("/usr/bin/true", arguments: [], timeoutSeconds: 600)

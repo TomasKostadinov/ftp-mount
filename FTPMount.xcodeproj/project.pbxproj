@@ -7,6 +7,8 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		F50000000000000000000001 /* FTPMountAskPass in Embed Helpers */ = {isa = PBXBuildFile; fileRef = F50000000000000000000002 /* FTPMountAskPass */; settings = {ATTRIBUTES = (CodeSignOnCopy, ); }; };
+		F50000000000000000000003 /* AskPass.c in Sources */ = {isa = PBXBuildFile; fileRef = F50000000000000000000004 /* AskPass.c */; };
 		F1000000000000000000000A /* FTPMountProvider.appex in Embed App Extensions */ = {isa = PBXBuildFile; fileRef = F10000000000000000000002 /* FTPMountProvider.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		F30000000000000000000000 /* FTPMount/FTPConnection.swift in Sources */ = {isa = PBXBuildFile; fileRef = F20000000000000000000000 /* FTPMount/FTPConnection.swift */; };
 		F30000000000000000000001 /* FTPMount/FTPClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = F20000000000000000000001 /* FTPMount/FTPClient.swift */; };
@@ -20,6 +22,13 @@
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
+		F50000000000000000000005 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = D3BA95662D9D74FC00FAF4A2 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = F50000000000000000000006;
+			remoteInfo = FTPMountAskPass;
+		};
 		F1000000000000000000000B /* PBXContainerItemProxy */ = {
 			isa = PBXContainerItemProxy;
 			containerPortal = D3BA95662D9D74FC00FAF4A2 /* Project object */;
@@ -30,6 +39,17 @@
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXCopyFilesBuildPhase section */
+		F50000000000000000000007 /* Embed Helpers */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = Contents/Helpers;
+			dstSubfolderSpec = 1;
+			files = (
+				F50000000000000000000001 /* FTPMountAskPass in Embed Helpers */,
+			);
+			name = "Embed Helpers";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 		F10000000000000000000009 /* Embed App Extensions */ = {
 			isa = PBXCopyFilesBuildPhase;
 			buildActionMask = 2147483647;
@@ -44,6 +64,8 @@
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
+		F50000000000000000000002 /* FTPMountAskPass */ = {isa = PBXFileReference; explicitFileType = "compiled.mach-o.executable"; path = FTPMountAskPass; sourceTree = BUILT_PRODUCTS_DIR; };
+		F50000000000000000000004 /* AskPass.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = Helpers/AskPass.c; sourceTree = SOURCE_ROOT; };
 		00B0E1AF6A384C132E16037B /* README.md */ = {isa = PBXFileReference; lastKnownFileType = net.daringfireball.markdown; path = README.md; sourceTree = "<group>"; };
 		5BABA0E0E129553F626097AC /* Build.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; name = Build.xcconfig; path = Configuration/Build.xcconfig; sourceTree = "<group>"; };
 		D3BA956E2D9D74FC00FAF4A2 /* FTPMount.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = FTPMount.app; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -116,6 +138,7 @@
 			isa = PBXGroup;
 			children = (
 				00B0E1AF6A384C132E16037B /* README.md */,
+				F50000000000000000000004 /* AskPass.c */,
 				D3BA95702D9D74FC00FAF4A2 /* FTPMount */,
 				F10000000000000000000003 /* FileProviderExtension */,
 				F20000000000000000000000 /* FTPMount/FTPConnection.swift */,
@@ -137,6 +160,7 @@
 			children = (
 				D3BA956E2D9D74FC00FAF4A2 /* FTPMount.app */,
 				F10000000000000000000002 /* FTPMountProvider.appex */,
+				F50000000000000000000002 /* FTPMountAskPass */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -161,11 +185,13 @@
 				D3BA956B2D9D74FC00FAF4A2 /* Frameworks */,
 				D3BA956C2D9D74FC00FAF4A2 /* Resources */,
 				F10000000000000000000009 /* Embed App Extensions */,
+				F50000000000000000000007 /* Embed Helpers */,
 			);
 			buildRules = (
 			);
 			dependencies = (
 				F1000000000000000000000C /* PBXTargetDependency */,
+				F50000000000000000000008 /* PBXTargetDependency */,
 			);
 			fileSystemSynchronizedGroups = (
 				D3BA95702D9D74FC00FAF4A2 /* FTPMount */,
@@ -193,6 +219,21 @@
 			productName = FTPMountProvider;
 			productReference = F10000000000000000000002 /* FTPMountProvider.appex */;
 			productType = "com.apple.product-type.app-extension";
+		};
+		F50000000000000000000006 /* FTPMountAskPass */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = F50000000000000000000009 /* Build configuration list for PBXNativeTarget "FTPMountAskPass" */;
+			buildPhases = (
+				F5000000000000000000000A /* Sources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = FTPMountAskPass;
+			productName = FTPMountAskPass;
+			productReference = F50000000000000000000002 /* FTPMountAskPass */;
+			productType = "com.apple.product-type.tool";
 		};
 /* End PBXNativeTarget section */
 
@@ -225,6 +266,7 @@
 			targets = (
 				F10000000000000000000001 /* FTPMountProvider */,
 				D3BA956D2D9D74FC00FAF4A2 /* FTPMount */,
+				F50000000000000000000006 /* FTPMountAskPass */,
 			);
 		};
 /* End PBXProject section */
@@ -240,6 +282,14 @@
 /* End PBXResourcesBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
+		F5000000000000000000000A /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				F50000000000000000000003 /* AskPass.c in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 		D3BA956A2D9D74FC00FAF4A2 /* Sources */ = {
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
@@ -266,6 +316,11 @@
 /* End PBXSourcesBuildPhase section */
 
 /* Begin PBXTargetDependency section */
+		F50000000000000000000008 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = F50000000000000000000006 /* FTPMountAskPass */;
+			targetProxy = F50000000000000000000005 /* PBXContainerItemProxy */;
+		};
 		F1000000000000000000000C /* PBXTargetDependency */ = {
 			isa = PBXTargetDependency;
 			target = F10000000000000000000001 /* FTPMountProvider */;
@@ -274,6 +329,24 @@
 /* End PBXTargetDependency section */
 
 /* Begin XCBuildConfiguration section */
+		F5000000000000000000000B /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGNING_ALLOWED = NO;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+			};
+			name = Debug;
+		};
+		F5000000000000000000000C /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGNING_ALLOWED = NO;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+			};
+			name = Release;
+		};
 		D3BA95782D9D74FD00FAF4A2 /* Debug */ = {
 			isa = XCBuildConfiguration;
 			baseConfigurationReference = 5BABA0E0E129553F626097AC /* Build.xcconfig */;
@@ -509,6 +582,15 @@
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
+		F50000000000000000000009 /* Build configuration list for PBXNativeTarget "FTPMountAskPass" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				F5000000000000000000000B /* Debug */,
+				F5000000000000000000000C /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
 		D3BA95692D9D74FC00FAF4A2 /* Build configuration list for PBXProject "FTPMount" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (

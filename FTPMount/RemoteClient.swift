@@ -42,8 +42,8 @@ struct RemoteClient: RemoteReading {
 
     func sftpTransportIdentifier() async throws -> String {
         let result = try await ProcessRunner().checked("/usr/bin/ssh", arguments: [
-            "-S", transport.socket.path, "-O", "check", "--", "localhost"
-        ], timeoutSeconds: 2)
+            "-S", transport.controlPath, "-O", "check", "--", "localhost"
+        ], workingDirectory: transport.directory, timeoutSeconds: 2)
         return result.stderrString
     }
 
@@ -104,21 +104,23 @@ struct RemoteClient: RemoteReading {
     }
 }
 
-private final class SFTPTransport: @unchecked Sendable {
+final class SFTPTransport: @unchecked Sendable {
     private let lock = NSLock()
     private var connecting: Task<Void, Error>?
-    // Keep the socket path below the Unix-domain socket length limit, even with long usernames.
-    private let directory = URL(fileURLWithPath: "/tmp/ftpmount-\(UUID().uuidString)", isDirectory: true)
-    var socket: URL { directory.appendingPathComponent("ssh") }
+    let directory = FileManager.default.temporaryDirectory
+        .appendingPathComponent("ftpmount-\(UUID().uuidString)", isDirectory: true)
+    // OpenSSH adds a suffix when binding the socket. Use a relative path so the
+    // sandbox's temporary directory does not count toward the socket path limit.
+    let controlPath = "ssh"
+    private var socket: URL { directory.appendingPathComponent(controlPath) }
     var isConnected: Bool { FileManager.default.fileExists(atPath: socket.path) }
 
-    func prepare() throws -> String {
+    func prepare() throws {
         try lock.withLock {
             if !FileManager.default.fileExists(atPath: directory.path) {
                 try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: false,
                                                          attributes: [.posixPermissions: 0o700])
             }
-            return socket.path
         }
     }
 
@@ -128,7 +130,8 @@ private final class SFTPTransport: @unchecked Sendable {
             if let connecting { return connecting }
             let task = Task {
                 _ = try await ProcessRunner().checked("/usr/bin/ssh", arguments: arguments,
-                                                      environment: environment, timeoutSeconds: timeout)
+                                                      environment: environment, workingDirectory: directory,
+                                                      timeoutSeconds: timeout)
             }
             connecting = task
             return task
@@ -139,12 +142,14 @@ private final class SFTPTransport: @unchecked Sendable {
     }
 
     func close() async {
-        let path = socket.path
         // Cleanup is deliberately independent of a cancelled mount task.
-        _ = try? await Task {
-            try await ProcessRunner().run("/usr/bin/ssh", arguments: ["-S", path, "-O", "exit", "--", "localhost"],
-                                          timeoutSeconds: 2)
-        }.value
+        if isConnected {
+            _ = try? await Task {
+                try await ProcessRunner().run("/usr/bin/ssh",
+                    arguments: ["-S", controlPath, "-O", "exit", "--", "localhost"],
+                    workingDirectory: directory, timeoutSeconds: 2)
+            }.value
+        }
         try? FileManager.default.removeItem(at: directory)
     }
 
@@ -153,7 +158,8 @@ private final class SFTPTransport: @unchecked Sendable {
         let directory = directory
         let process = Process()
         process.executableURL = URL(fileURLWithPath: "/usr/bin/ssh")
-        process.arguments = ["-S", socket.path, "-O", "exit", "--", "localhost"]
+        process.arguments = ["-S", controlPath, "-O", "exit", "--", "localhost"]
+        process.currentDirectoryURL = directory
         process.standardOutput = FileHandle.nullDevice
         process.standardError = FileHandle.nullDevice
         process.terminationHandler = { _ in try? FileManager.default.removeItem(at: directory) }
@@ -226,15 +232,16 @@ private struct SFTPClient {
               !connection.host.contains(where: { $0.isWhitespace || "/?#@".contains($0) }) else {
             throw FTPClientError.invalidHost
         }
-        var arguments = ["-q"]
-        // OpenSSH deliberately disables password prompts with `sftp -b`. Use batch mode for
-        // agent/key-only sessions and interactive command input with forced askpass for passwords.
-        if password.isEmpty { arguments += ["-b", "-"] }
+        try transport.prepare()
+        let transcript = SFTPCommandTranscript(connectionID: connection.id, password: password)
+        // The multiplexed SSH master handles authentication before sftp runs its commands.
+        // Batch mode echoes each command and stops at the first failed operation.
+        var arguments = ["-q", "-b", "-"]
         arguments += [
             "-P", String(connection.port),
             "-o", "BatchMode=no",
             "-o", "ControlMaster=auto",
-            "-o", "ControlPath=\(try transport.prepare())",
+            "-o", "ControlPath=\(transport.controlPath)",
             "-o", "ControlPersist=60",
             "-o", "ConnectTimeout=\(connection.effectiveConnectionTimeout)",
             "-o", "ServerAliveInterval=15",
@@ -278,23 +285,49 @@ private struct SFTPClient {
             }
             index += 1
         }
-        try await transport.connect(arguments: masterArguments, environment: environment,
-                                    timeout: connection.effectiveConnectionTimeout)
-        let result = try await runner.checked("/usr/bin/sftp", arguments: arguments, stdin: Data(batch.utf8),
-                                              environment: environment,
+        do {
+            try await transport.connect(arguments: masterArguments, environment: environment,
+                                        timeout: connection.effectiveConnectionTimeout)
+        } catch {
+            if !(error is CancellationError) { transcript.recordConnectionFailure(error) }
+            throw error
+        }
+        let result = try await runner.run("/usr/bin/sftp", arguments: arguments, stdin: Data(batch.utf8),
+                                              environment: environment, workingDirectory: transport.directory,
                                               timeoutSeconds: connection.effectiveTransferTimeout)
         let commandErrors = result.stderrString.split(whereSeparator: \Character.isNewline)
             .map(String.init)
             .filter { !$0.trimmingCharacters(in: .whitespaces).hasPrefix("Warning:") }
             .joined(separator: "\n")
             .trimmingCharacters(in: .whitespacesAndNewlines)
-        if !commandErrors.isEmpty {
-            throw ProcessRunnerError.nonZeroExit(executable: "/usr/bin/sftp", status: 1, message: commandErrors)
+        transcript.record(batch: batch, result: result, diagnostics: commandErrors)
+        if result.timedOut {
+            throw ProcessRunnerError.timedOut(seconds: connection.effectiveTransferTimeout)
+        }
+        if result.status != 0 || !commandErrors.isEmpty {
+            throw ProcessRunnerError.nonZeroExit(executable: "/usr/bin/sftp", status: result.status == 0 ? 1 : result.status,
+                                                 message: commandErrors.isEmpty ? "SFTP request failed" : commandErrors)
         }
         return result
     }
 
     private func askpassHelper() throws -> URL {
+        let bundle = Bundle.main.bundleURL
+        let contents = bundle.pathExtension == "appex"
+            ? bundle.deletingLastPathComponent().deletingLastPathComponent()
+            : bundle.appendingPathComponent("Contents", isDirectory: true)
+        let embedded = contents.appendingPathComponent("Helpers/FTPMountAskPass")
+        if bundle.pathExtension == "appex" || bundle.pathExtension == "app" {
+            guard FileManager.default.isExecutableFile(atPath: embedded.path) else {
+                throw CocoaError(.fileNoSuchFile, userInfo: [
+                    NSLocalizedDescriptionKey: "The SFTP password helper is missing. Reinstall FTP Mount.",
+                    NSFilePathErrorKey: embedded.path
+                ])
+            }
+            return embedded
+        }
+
+        // Standalone test and legacy sync binaries have no containing app bundle.
         let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
             .appendingPathComponent("FTPMount/Helpers", isDirectory: true)
         try FileManager.default.createDirectory(at: support, withIntermediateDirectories: true)
